@@ -5,6 +5,9 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
+  "files": {
+    "includes": ["**", "!docs/previews/v1/index.html"]
+  },
   "formatter": {
     "indentStyle": "space",
     "lineWidth": 100,

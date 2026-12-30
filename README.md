@@ -1,38 +1,60 @@
-# TypeScript Monorepo Template
+# Little Fighter 3D
 
-This repository uses npm workspaces. The private root manages shared tools and a single `package-lock.json`. Each package under `packages/*` has its own source, tests, and build output.
+A single-player Three.js practice court inspired by Little Fighter 2. Play as John, a short-wand mage, on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
 
-## Human workflow
+The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. John is a 3D model with an 18-joint skeleton. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
 
-Install [prek](https://prek.j178.dev/installation/), then install dependencies and enable the Git hooks. prek manages the Biome and zizmor hook environments:
+This is a practice scene. You can test movement, attacks and spell timing. There is no opponent, hit detection, damage or knockback yet.
 
-```sh
-npm install
-prek install
-npm run build
-npm start
-```
+## Run locally
 
-For an existing Husky checkout, run `git config --local --unset core.hooksPath` before `prek install`.
-
-## Workspaces
-
-Run commands from the repository root. `npm run build` and `npm test` run in every workspace. After building, `npm start` runs [`packages/template`](packages/template) and prints `Hello, world!`.
-
-To build or test just the template:
+Use a browser with WebGL 2. From the repository root, run:
 
 ```sh
-npm run build --workspace packages/template
-npm test --workspace packages/template
+npm ci
+npm run dev
 ```
 
-To add a package:
+Open the local URL that Vite prints (normally `http://127.0.0.1:5173/`). To preview a production build, run `npm run build`, then `npm start`.
 
-1. Copy `package.json`, `tsconfig.json`, `src/`, and `tests/` from `packages/template/` into a new directory under `packages/`.
-2. Give the package a unique `name` and set `repository.directory` to its path from the repository root.
-3. Run `npm install` at the root and commit the updated `package-lock.json`.
+## Controls
 
-Each package extends [`tsconfig.base.json`](tsconfig.base.json) and compiles its own `src/` into `dist/`.
+The game uses one keyboard layout. The movement keys appear in an inverted T on the HUD.
+
+| Action                  | Control                             |
+| ----------------------- | ----------------------------------- |
+| Move left / right       | A / D                               |
+| Move away / toward you  | W / S                               |
+| Sprint                  | Hold Shift while moving             |
+| Jump                    | Space                               |
+| Close strike · 近身擊   | J                                   |
+| Cast a barrier · 氣功壁 | K or right-click                    |
+| Fire a bolt · 氣功波    | L to fire forward or click a target |
+| Zoom out / in           | V                                   |
+| Pause / resume          | F1 or Esc                           |
+| Reset                   | Pause and select **重新開始**       |
+
+On touch screens, drag the stick to move, push it to the edge to sprint, and tap a target or an action button.
+
+Edit [`packages/game/src/config.ts`](packages/game/src/config.ts) to tune movement, MP costs, regeneration and skill timing. Distances are in metres and times are in seconds.
+
+## Original style previews
+
+[`docs/previews/v1/index.html`](docs/previews/v1/index.html) is a standalone snapshot. It preserves the original silver-haired mage, reference images, effects, camera modes, scores and controls. It is separate from the game. The initial settings are 0 EV exposure, 100% weather density and 100% spell brightness.
+
+| ID  | Style    | Location       |
+| --- | -------- | -------------- |
+| A1  | 金秋武俠 | 萬里長城       |
+| A2  | 山雨寫實 | 獅子山森林     |
+| A3  | 月夜飛雪 | 利安道         |
+| A4  | 烽火暗黑 | Queen’s Island |
+| A5  | 港式街鬥 | 大磡村         |
+
+To compare the five previews, run this command and open `http://127.0.0.1:4318/`:
+
+```sh
+uv run --no-project python -m http.server 4318 --bind 127.0.0.1 --directory docs/previews/v1
+```
 
 ## Automation
 
@@ -41,6 +63,8 @@ npm run ci
 ```
 
 GitHub Actions runs this command after `npm ci`. It checks the repository with Biome, then tests and builds all workspaces.
+
+To enable Git hooks, install [prek](https://prek.j178.dev/installation/) and run `prek install`. For an existing Husky checkout, run `git config --local --unset core.hooksPath` first.
 
 [`prek.toml`](prek.toml) uses the official [Biome hooks](https://github.com/biomejs/pre-commit) to format, organize imports, lint, and apply safe fixes to staged files before each commit. It also uses the official [zizmor hook](https://github.com/zizmorcore/zizmor-pre-commit) with `--pedantic` to audit supported staged YAML files. If a hook changes files, review and stage the changes before retrying the commit.
 
@@ -62,9 +86,7 @@ prek run zizmor --all-files
 
 ## Release workflow
 
-In `narumiruna/typescript-template`, the workflow starts, but the release job is skipped. Projects created from this template run the job without changes to the workflow condition.
-
-Before publishing, update `name`, `repository.url`, and `repository.directory` in each workspace's `package.json`. Put each package's `README.md` and `LICENSE` in its workspace. npm does not include these files from the repository root. Set `"private": true` on any workspace you do not want to publish.
+The `little-fighter-3d` workspace is private. The release workflow does not publish it to npm.
 
 Create and commit a changeset with each releasable change:
 

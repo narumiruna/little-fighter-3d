@@ -1,12 +1,13 @@
 {
-  "name": "typescript-template-root",
+  "name": "little-fighter-3d-root",
   "private": true,
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "build": "npm run build --workspaces",
-    "start": "npm start --workspace packages/template",
+    "dev": "npm run dev --workspace packages/game --",
+    "start": "npm start --workspace packages/game --",
     "check": "biome ci .",
     "test": "npm test --workspaces",
     "ci": "npm run check && npm test && npm run build",
