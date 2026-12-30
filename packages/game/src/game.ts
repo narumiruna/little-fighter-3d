@@ -30,7 +30,12 @@ export class Game {
     return this.tick * dt
   }
   get finished() {
-    return !!this.result && this.tick - this.endTick >= 36
+    return (
+      !!this.result &&
+      this.tick - this.endTick >= 36 &&
+      this.player.position.y === 0 &&
+      this.opponent?.position.y === 0
+    )
   }
 
   private advance(fighter: Fighter, input: Intent, events: BattleEvent[]) {

@@ -73,8 +73,10 @@ async function start() {
     magic.reset()
     sound.stop()
     screen = mode ? "playing" : "home"
-    if (mode) hud.play(mode)
-    else hud.home()
+    if (mode) {
+      sound.unlock()
+      hud.play(mode)
+    } else hud.home()
     render(0)
     resetClock()
   }

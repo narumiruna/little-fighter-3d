@@ -37,9 +37,15 @@ export function createView() {
       if (player.action?.skill === "wall" || game.combat.wall) {
         const wallX =
           game.combat.wall?.position.x ?? player.position.x + player.facing * skills.wall.distance
-        const space = width * 0.42 - 0.9
+        const span = width * 0.42
+        const space = span - 0.9
         const ahead = MathUtils.clamp(target, wallX - space, wallX + space)
-        target = MathUtils.clamp(ahead, player.position.x - lead, player.position.x + lead)
+        // Leave an old wall behind rather than lose a nearby opponent.
+        if (
+          Math.abs(ahead - player.position.x) <= lead &&
+          (Math.abs(gap) > span || Math.abs(ahead - opponent.position.x) <= span)
+        )
+          target = ahead
       }
     }
     const next = dt > 0 ? MathUtils.damp(x, target, 14, dt) : target

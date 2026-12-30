@@ -132,6 +132,27 @@ test("duel framing keeps a cast visible with the enemy behind and indicates offs
   }
 })
 
+test("a wall left behind cannot hide a nearby target in portrait practice", () => {
+  const game = new Game("target")
+  const view = createView()
+  const { player, opponent } = game
+  if (!opponent) throw new Error("missing target")
+  player.position.x = 5.5
+  player.use("wall")
+  for (let tick = 0; tick < 30; tick++) game.step()
+  view.follow(game, 390 / 844)
+  for (let tick = 0; tick < 75; tick++) {
+    game.step({ right: tick < 39 ? -1 : 0, forward: 0, sprint: true, commands: [] })
+    view.follow(game, 390 / 844, 1 / 60)
+  }
+  expect(game.combat.wall).not.toBeNull()
+  expect(player.position.x).toBeCloseTo(1.4, 1)
+  expect(view.enemyDirection(game)).toBe(0)
+  player.use("strike")
+  for (let tick = 0; tick < 6; tick++) game.step()
+  expect(opponent.hp).toBe(mage.hp - skills.strike.damage)
+})
+
 test("only one jump is allowed before landing", () => {
   const game = new Fighter()
   expect(game.jump()).toBe(true)

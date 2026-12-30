@@ -149,6 +149,32 @@ test("clicking just short of the enemy stops at the requested endpoint; free sho
   expect(practice.combat.bolts).toHaveLength(0)
 })
 
+test("a charging target must reach the bolt before its selected endpoint expires", () => {
+  for (const x of [1.06, 1.1]) {
+    const { game, player, enemy } = setup("duel")
+    for (let i = 0; i < 10; i++) game.step()
+    player.use("bolt", new Vector3(x, 1.24, 0.48))
+    for (let i = 0; i < 14; i++) game.step()
+    const events = game.step()
+    expect(events.map((event) => event.kind)).toEqual([x === 1.06 ? "burst" : "impact"])
+    expect(enemy.hp).toBe(x === 1.06 ? 500 : 460)
+    expect(game.combat.bolts).toHaveLength(0)
+  }
+})
+
+test("a newly released bolt cannot hit where a target was before launch", () => {
+  const { game, player, enemy } = setup("duel")
+  player.use("bolt")
+  advance(game, 9)
+  enemy.position.x = player.position.x + 1.35
+  game.step(idle, { ...idle, right: 1 })
+  expect(enemy.position.x - player.position.x).toBeGreaterThan(
+    moves.bolt.forward + moves.bolt.radius + body.halfWidth,
+  )
+  expect(enemy.hp).toBe(500)
+  expect(game.combat.bolts).toHaveLength(1)
+})
+
 test("swept bolts hit the first opposing barrier, not the fighter behind it or their own barrier", () => {
   for (const defended of [true, false]) {
     const { game, player, enemy } = setup("duel")
@@ -273,6 +299,20 @@ test.each(["win", "loss", "draw"])("the first KO settles %s exactly once", (resu
   expect(game.finished).toBe(true)
   expect([player.hp, enemy.hp]).toEqual(hp)
   expect(game.result).toBe(result)
+})
+
+test("a lethal slash on takeoff settles only after the fighter lands", () => {
+  const { game, player, enemy } = setup("duel")
+  player.hp = 1
+  enemy.position.x = player.position.x + 1
+  enemy.use("slash")
+  advance(game, 8)
+  game.step(press("jump"), idle)
+  expect(game.result).toBe("loss")
+  expect(player.position.y).toBeGreaterThan(0)
+  advance(game, 60)
+  expect(game.finished).toBe(true)
+  expect(player.position.y).toBe(0)
 })
 
 test("swordsman closes from a different lane, defeats an idle player and can be replayed", () => {

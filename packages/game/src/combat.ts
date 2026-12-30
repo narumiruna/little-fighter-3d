@@ -126,6 +126,7 @@ export class Combat {
     end: Vector3,
   ) {
     const rush = skill === "rush"
+    const justCast = !rush && start.equals(end)
     const half = rush
       ? new Vector3(moves.rush.reach / 2, 0.19, moves.rush.depth)
       : new Vector3().setScalar(skills.bolt.radius)
@@ -133,8 +134,9 @@ export class Combat {
     if (target && vulnerable(target)) {
       const center = new Vector3(0, (body.bottom + body.top) / 2, 0)
       const bounds = new Vector3(body.halfWidth, (body.top - body.bottom) / 2, body.halfDepth)
+      const previous = justCast ? target.position : target.previous
       fraction = sweep(
-        start.clone().sub(target.previous).sub(center),
+        start.clone().sub(previous).sub(center),
         end.clone().sub(target.position).sub(center),
         bounds.add(half),
       )
@@ -155,7 +157,7 @@ export class Combat {
       owner.position.lerpVectors(owner.previous, owner.position, fraction)
       point.x += facing * half.x
     }
-    return { owner, target, facing, skill, point, fraction, wall }
+    return { owner, target, facing, skill, point, fraction: justCast ? 1 : fraction, wall }
   }
 
   resolve(player: Fighter, opponent: Fighter | null, time: number, events: BattleEvent[]) {
@@ -196,7 +198,9 @@ export class Combat {
       const bolt = this.bolts[i]
       const { owner, start, end, position, born, facing } = bolt
       const length = start.distanceTo(end)
-      const t = length > 0 ? Math.min(1, ((time - born) * skills.bolt.speed) / length) : 1
+      // Sweep both actors over the full tick, then discard contact past the aim point.
+      // Clipping just the bolt first would slow it down during its last tick.
+      const t = length > 0 ? ((time - born) * skills.bolt.speed) / length : 1
       const next = start.clone().lerp(end, t)
       const hit = this.trace(
         owner,
@@ -206,9 +210,9 @@ export class Combat {
         position,
         next,
       )
-      if (hit) hits.push(hit)
-      else if (t === 1 || Math.abs(next.x) > court.halfWidth + 2)
-        events.push({ kind: "burst", point: next, facing, time })
+      if (hit && hit.point.distanceToSquared(start) < length * length) hits.push(hit)
+      else if (t >= 1 || Math.abs(next.x) > court.halfWidth + 2)
+        events.push({ kind: "burst", point: t >= 1 ? end : next, facing, time })
       else {
         position.copy(next)
         continue
