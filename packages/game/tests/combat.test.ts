@@ -211,6 +211,94 @@ test("parry only covers a short frontal window and consumes a single shot", () =
   }
 })
 
+test("a rush cannot hit a player who cleared the blade before its release", () => {
+  for (const jump of [12, 13]) {
+    const { game, player } = setup("duel")
+    for (let tick = 1; tick <= 24; tick++) {
+      game.step({ ...(tick === jump ? press("jump") : idle), right: 1, sprint: true })
+    }
+    expect(player.hp).toBe(jump === 12 ? 500 : 445)
+  }
+})
+
+test("a barrier only intercepts a rush if the blade hasn't passed at activation", () => {
+  for (const cast of [21, 22]) {
+    const { game, player } = setup("duel")
+    const events: BattleEvent[] = []
+    for (let tick = 1; tick <= 36; tick++)
+      events.push(...game.step(tick === cast ? press("wall") : idle))
+    expect(events.some((e) => e.kind === "break")).toBe(cast === 21)
+    expect(player.hp).toBe(cast === 21 ? 500 : 445)
+  }
+})
+
+test("a bolt meets a rush at its original speed before the swordsman stops", () => {
+  for (const x of [-0.75, -0.74]) {
+    const { game, player, enemy } = setup("duel")
+    game.step({ ...idle, right: -1, sprint: true })
+    while (game.tick < 22) game.step()
+    game.step({ ...idle, commands: [{ skill: "bolt", target: new Vector3(x, 1.24, 0.48) }] })
+    while (game.tick < 33) game.step()
+    expect(player.hp).toBe(445)
+    expect(enemy.hp).toBe(x === -0.75 ? 500 : 460)
+  }
+})
+
+test("a bolt can reach the stationary swordsman after a wall stops him mid-step", () => {
+  for (const x of [2.56, 2.59]) {
+    const { game, player, enemy } = setup("duel")
+    player.position.x = 0
+    enemy.position.x = 2.995
+    player.use("wall")
+    advance(game, 30)
+    enemy.use("rush")
+    advance(game, 10)
+    player.use("bolt", new Vector3(x, 1.24, 0.48))
+    const events = advance(game, 15)
+    expect(events.some((e) => e.kind === "break")).toBe(true)
+    expect(enemy.position.x).toBeCloseTo(2.945)
+    expect(enemy.hp).toBe(x === 2.56 ? 500 : 460)
+  }
+})
+
+test("a parry must be active at the instant a bolt reaches it", () => {
+  for (const [gap, delay, expectedHp] of [
+    [3.34, 13, 460],
+    [7.75, 10, 500],
+  ]) {
+    const { game, player, enemy } = setup("duel")
+    enemy.position.x = player.position.x + gap
+    player.use("bolt")
+    advance(game, delay)
+    enemy.use("parry")
+    advance(game, 22)
+    expect(enemy.hp).toBe(expectedHp)
+  }
+})
+
+test("a bolt must still overlap when wake-up protection ends mid-step", () => {
+  for (const gap of [2.1, 2.35]) {
+    const { game, player, enemy } = setup("duel")
+    enemy.position.x = player.position.x + gap
+    enemy.protection = reaction.protection
+    advance(game, 13)
+    player.use("bolt")
+    advance(game, 15)
+    expect(enemy.protection).toBe(0)
+    expect(enemy.hp).toBe(gap === 2.1 ? 500 : 460)
+  }
+})
+
+test("an expiring barrier still blocks an earlier contact during its final step", () => {
+  const { game, player, enemy } = setup("duel")
+  enemy.use("wall")
+  advance(game, 139)
+  player.use("bolt")
+  const events = advance(game, 11)
+  expect(events.some((e) => e.kind === "break")).toBe(true)
+  expect(game.combat.bolts).toHaveLength(0)
+})
+
 test("sidestep a locked charge, then punish the recovery with J", () => {
   const { game, player, enemy } = setup("duel")
   enemy.use("rush")

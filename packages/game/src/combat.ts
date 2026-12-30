@@ -18,6 +18,14 @@ type Bolt = {
   facing: Facing
 }
 type Wall = { owner: Fighter; position: Vector3; born: number; facing: Facing }
+type AttackPath = {
+  owner: Fighter
+  skill: "rush" | "bolt"
+  facing: Facing
+  start: Vector3
+  end: Vector3
+  released: boolean
+}
 type Contact = {
   owner: Fighter
   target: Fighter | null
@@ -38,9 +46,15 @@ function vulnerable(fighter: Fighter) {
 }
 
 // Intersect relative motion with an open box. Grazing a face isn't a hit.
-function sweep(from: Vector3, to: Vector3, half: Vector3) {
-  let enter = 0
-  let exit = 1
+// All segments share one timeline: 0 is the previous tick and 1 is the current tick.
+function sweep(from: Vector3, to: Vector3, half: Vector3, activeFrom: number, start = 0, end = 1) {
+  if (activeFrom > end) return Infinity
+  let enter = Math.max(activeFrom, start)
+  let exit = end
+  if (enter === exit)
+    return Math.abs(to.x) < half.x && Math.abs(to.y) < half.y && Math.abs(to.z) < half.z
+      ? end
+      : Infinity
   for (const axis of ["x", "y", "z"] as const) {
     const delta = to[axis] - from[axis]
     const width = half[axis]
@@ -48,8 +62,8 @@ function sweep(from: Vector3, to: Vector3, half: Vector3) {
       if (Math.abs(from[axis]) >= width) return Infinity
       continue
     }
-    const a = (-width - from[axis]) / delta
-    const b = (width - from[axis]) / delta
+    const a = start + ((-width - from[axis]) / delta) * (end - start)
+    const b = start + ((width - from[axis]) / delta) * (end - start)
     enter = Math.max(enter, Math.min(a, b))
     exit = Math.min(exit, Math.max(a, b))
     if (enter >= exit) return Infinity
@@ -81,19 +95,16 @@ function melee(owner: Fighter, target: Fighter, hits: Contact[]) {
   hits.push({ owner, target, skill, facing, point, fraction: 1, wall: false })
 }
 
-function canParry(target: Fighter, facing: Facing) {
+function canParry(target: Fighter, facing: Facing, sinceContact: number) {
   const a = target.action
+  if (a?.skill !== "parry" || a.connected || a.facing === facing) return false
   const { release, active } = moves.parry
-  return (
-    a?.skill === "parry" &&
-    !a.connected &&
-    a.facing !== facing &&
-    a.elapsed >= release &&
-    a.elapsed < release + active
-  )
+  const elapsed = a.elapsed - sinceContact + 1e-10
+  return elapsed >= release && elapsed < release + active
 }
 
 export class Combat {
+  private previousTime = 0
   readonly bolts: Bolt[] = []
   wall: Wall | null = null
 
@@ -117,16 +128,9 @@ export class Combat {
   }
 
   // Use the same swept volume for the leading edge of the sword and projectiles.
-  private trace(
-    owner: Fighter,
-    target: Fighter | null,
-    skill: "rush" | "bolt",
-    facing: Facing,
-    start: Vector3,
-    end: Vector3,
-  ) {
+  private trace(path: AttackPath, target: Fighter | null, time: number, stoppedAt = 1) {
+    const { owner, skill, facing, start, end, released } = path
     const rush = skill === "rush"
-    const justCast = !rush && start.equals(end)
     const half = rush
       ? new Vector3(moves.rush.reach / 2, 0.19, moves.rush.depth)
       : new Vector3().setScalar(skills.bolt.radius)
@@ -134,19 +138,32 @@ export class Combat {
     if (target && vulnerable(target)) {
       const center = new Vector3(0, (body.bottom + body.top) / 2, 0)
       const bounds = new Vector3(body.halfWidth, (body.top - body.bottom) / 2, body.halfDepth)
-      const previous = justCast ? target.position : target.previous
-      fraction = sweep(
-        start.clone().sub(previous).sub(center),
-        end.clone().sub(target.position).sub(center),
-        bounds.add(half),
-      )
+      bounds.add(half)
+      const from = start.clone().sub(target.previous).sub(center)
+      const to = end.clone().sub(target.position).sub(center)
+      const activeFrom = released ? 1 : target.protectedFraction
+      if (stoppedAt === 1) fraction = sweep(from, to, bounds, activeFrom)
+      else {
+        // The target moved at full rush speed until contact, then stayed at its stop.
+        const stop = start.clone().lerp(end, stoppedAt).sub(target.position).sub(center)
+        fraction = Math.min(
+          sweep(from, stop, bounds, activeFrom, 0, stoppedAt),
+          sweep(stop, to, bounds, activeFrom, stoppedAt, 1),
+        )
+      }
     }
     let wall = false
     if (this.wall && this.wall.owner !== owner) {
-      const { position } = this.wall
+      const { position, born } = this.wall
       const bounds = new Vector3(0.045, 1.12, skills.wall.halfDepth)
-      const t = sweep(start.clone().sub(position), end.clone().sub(position), bounds.add(half))
-      if (t <= fraction) {
+      const t = sweep(
+        start.clone().sub(position),
+        end.clone().sub(position),
+        bounds.add(half),
+        released || born === time ? 1 : 0,
+      )
+      const contact = this.previousTime + (time - this.previousTime) * t
+      if (t < Infinity && t <= fraction && contact < born + skills.wall.duration - 1e-10) {
         fraction = t
         wall = true
       }
@@ -157,11 +174,10 @@ export class Combat {
       owner.position.lerpVectors(owner.previous, owner.position, fraction)
       point.x += facing * half.x
     }
-    return { owner, target, facing, skill, point, fraction: justCast ? 1 : fraction, wall }
+    return { owner, target, facing, skill, point, fraction, wall }
   }
 
   resolve(player: Fighter, opponent: Fighter | null, time: number, events: BattleEvent[]) {
-    if (this.wall && time - this.wall.born >= skills.wall.duration) this.wall = null
     const hits: Contact[] = []
     // Collect both sides before a hit can interrupt another fighter's action.
     if (opponent) {
@@ -178,12 +194,16 @@ export class Combat {
           continue
         const offset = new Vector3((a.facing * reach) / 2, 1, 0)
         const hit = this.trace(
-          owner,
+          {
+            owner,
+            skill: "rush",
+            facing: a.facing,
+            start: owner.previous.clone().add(offset),
+            end: owner.position.clone().add(offset),
+            released: a.elapsed <= release + 1e-10,
+          },
           target,
-          "rush",
-          a.facing,
-          owner.previous.clone().add(offset),
-          owner.position.clone().add(offset),
+          time,
         )
         if (hit) {
           a.connected = true
@@ -202,13 +222,13 @@ export class Combat {
       // Clipping just the bolt first would slow it down during its last tick.
       const t = length > 0 ? ((time - born) * skills.bolt.speed) / length : 1
       const next = start.clone().lerp(end, t)
+      const target = owner === player ? opponent : player
+      const stop = hits.find((hit) => hit.owner === target && hit.skill === "rush")
       const hit = this.trace(
-        owner,
-        owner === player ? opponent : player,
-        "bolt",
-        facing,
-        position,
-        next,
+        { owner, skill: "bolt", facing, start: position, end: next, released: born === time },
+        target,
+        time,
+        stop?.fraction,
       )
       if (hit && hit.point.distanceToSquared(start) < length * length) hits.push(hit)
       else if (t >= 1 || Math.abs(next.x) > court.halfWidth + 2)
@@ -225,7 +245,8 @@ export class Combat {
         this.wall = null
         events.push({ kind: "break", point, facing, time })
       } else if (target) {
-        if (skill === "bolt" && target.action && canParry(target, facing)) {
+        const sinceContact = (time - this.previousTime) * (1 - hit.fraction)
+        if (skill === "bolt" && target.action && canParry(target, facing, sinceContact)) {
           target.action.connected = true
           events.push({ kind: "block", point, facing, time })
           continue
@@ -235,5 +256,7 @@ export class Combat {
         events.push({ kind: target.down ? "fall" : "impact", point, facing, time })
       }
     }
+    if (this.wall && time - this.wall.born + 1e-10 >= skills.wall.duration) this.wall = null
+    this.previousTime = time
   }
 }

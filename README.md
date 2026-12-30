@@ -12,7 +12,7 @@ Choose a mode on the opening screen:
 2. **練習靶 (Target)** — Practice against a striking post. Hit it, step out of its lane and try again. It recovers after a knockout.
 3. **自由練習 (Free practice)** — Explore the court and try spells without an opponent.
 
-The swordsman crouches before charging in a straight line. Step out of his lane with W or S, then return and strike during his recovery. Alternatively, cast a barrier before he reaches you. It stops one incoming charge or hostile projectile, not an ordinary sword slash. It appears 1.9 m ahead of you, so an opponent already inside can still hit you.
+The swordsman crouches before charging in a straight line. Step out of his lane with W or S, then return and strike during his recovery. Alternatively, cast a barrier before he reaches you. It appears 1.9 m ahead of you after 0.15 seconds and stops one charge or hostile projectile. It cannot stop a sword slash or a charge that has already passed the barrier's position.
 
 Your bolt travels from the wand to the selected point or straight ahead. The swordsman can parry one frontal bolt during a short guard window. Casting costs MP immediately, even if a hit interrupts the wind-up. Repeated hits can knock either fighter down. Fighters are protected while down and briefly after getting up.
 

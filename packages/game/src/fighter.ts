@@ -29,6 +29,7 @@ export class Fighter {
   stun = 0
   down = 0
   protection = 0
+  protectedFraction = 0
   imbalance = 0
   private impulse = 0
   private regenDelay = 0
@@ -92,6 +93,7 @@ export class Fighter {
 
   step(dt: number, right: number, forward: number, sprint: boolean) {
     this.previous.copy(this.position)
+    this.protectedFraction = this.protection > 0 ? Math.min(1, this.protection / dt) : 0
     if (this.freeze > 0) {
       this.freeze = Math.max(0, this.freeze - dt - 1e-12)
       return
