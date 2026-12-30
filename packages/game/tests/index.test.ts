@@ -76,6 +76,34 @@ test("both ends of every lane stay clear of the corner controls on desktop and p
   }
 })
 
+test.each([1, -1])("portrait framing keeps the forward barrier in view facing %i", (right) => {
+  const game = new Game()
+  const view = createView()
+  const aspect = 390 / 844
+  game.position.set(0, 0, court.halfDepth)
+  for (let frame = 0; frame < 60; frame++) {
+    game.step(1 / 60, right, 0, false)
+    view.follow(game, aspect, 1 / 60)
+  }
+  for (let frame = 0; frame < 30; frame++) {
+    game.step(1 / 60, 0, 0, false)
+    view.follow(game, aspect, 1 / 60)
+  }
+  for (const x of [game.position.x, right * court.halfWidth]) {
+    game.position.x = x
+    for (const wide of [false, true]) {
+      game.wide = wide
+      view.follow(game, aspect)
+      view.camera.updateMatrixWorld()
+      const center = new Vector3(x + right * skills.wall.distance, 1.19, game.position.z)
+      // The tilted outer rim extends toward the camera as well as forward.
+      const rim = center.clone().add(new Vector3(right * 0.8, 0, 0.9))
+      expect(Math.abs(center.project(view.camera).x)).toBeLessThan(1)
+      expect(Math.abs(rim.project(view.camera).x)).toBeLessThan(1)
+    }
+  }
+})
+
 test("only one jump is allowed before landing", () => {
   const game = new Game()
   expect(game.jump()).toBe(true)

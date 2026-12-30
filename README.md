@@ -2,7 +2,7 @@
 
 A single-player Three.js practice court inspired by Little Fighter 2. Play as John, a short-wand mage, on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
 
-The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. John is a 3D model with an 18-joint skeleton. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
+The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. On narrow screens, the camera looks ahead so you can see the barrier when you cast it. John is a 3D model with an 18-joint skeleton. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
 
 This is a practice scene. You can test movement, attacks and spell timing. There is no opponent, hit detection, damage or knockback yet.
 
