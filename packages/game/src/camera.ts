@@ -11,7 +11,8 @@ export function createView() {
   camera.position.set(0, 1.36 + distance * slope, distance)
 
   function follow(game: Game, aspect: number, dt = 0) {
-    const height = Math.max(6.02, 5 / aspect) * (game.wide ? 1.24 : 1)
+    const { player, opponent } = game
+    const height = Math.max(6.02, (opponent ? 6.3 : 5) / aspect) * (game.wide ? 1.24 : 1)
     const fov = MathUtils.radToDeg(2 * Math.atan(height / (2 * distance)))
     if (camera.aspect !== aspect || camera.fov !== fov) {
       camera.aspect = aspect
@@ -23,13 +24,32 @@ export function createView() {
     // Reserve space for the barrier and its tilted rim in the nearest lane.
     // On narrow screens track a point ahead of John instead of cropping the spell.
     const room = Math.min(width * 0.18, width * 0.42 - skills.wall.distance - 0.9)
-    const center = game.position.x + game.facing * Math.max(0, -room)
-    const band = MathUtils.clamp(room, 0, width * 0.155)
-    const limit = Math.max(0, Math.min(court.halfWidth - room, 24 - width * 0.65))
+    const center = player.position.x + player.facing * Math.max(0, -room)
+    const band = MathUtils.clamp(room, 0, width * 0.14)
+    const limit = court.halfWidth - Math.min(width * 0.14, room)
     const x = camera.position.x
-    const target = MathUtils.clamp(x, center - band, center + band)
+    let target = MathUtils.clamp(x, center - band, center + band)
+    if (opponent) {
+      const lead = width * (aspect < 1 ? 0.27 : 0.14)
+      const gap = opponent.position.x - player.position.x
+      target = player.position.x + MathUtils.clamp(gap / 2, -lead, lead)
+      // A nearby opponent behind the player must not push a new wall out of frame.
+      if (player.action?.skill === "wall" || game.combat.wall) {
+        const wallX =
+          game.combat.wall?.position.x ?? player.position.x + player.facing * skills.wall.distance
+        const space = width * 0.42 - 0.9
+        const ahead = MathUtils.clamp(target, wallX - space, wallX + space)
+        target = MathUtils.clamp(ahead, player.position.x - lead, player.position.x + lead)
+      }
+    }
     const next = dt > 0 ? MathUtils.damp(x, target, 14, dt) : target
     camera.position.x = MathUtils.clamp(next, -limit, limit)
+  }
+  function enemyDirection(game: Game) {
+    if (!game.opponent) return 0
+    camera.updateMatrixWorld()
+    const x = game.opponent.position.clone().project(camera).x
+    return x < -0.96 ? -1 : x > 0.96 ? 1 : 0
   }
   function reset() {
     camera.position.x = 0
@@ -39,9 +59,9 @@ export function createView() {
     const dir = new Vector3(x, y, 0.5).unproject(camera).sub(camera.position)
     const point = camera.position
       .clone()
-      .addScaledVector(dir, (game.position.z - camera.position.z) / dir.z)
+      .addScaledVector(dir, (game.player.position.z - camera.position.z) / dir.z)
     point.y = MathUtils.clamp(point.y, 0.08, 5)
     return point
   }
-  return { camera, follow, target, reset }
+  return { camera, follow, target, reset, enemyDirection }
 }

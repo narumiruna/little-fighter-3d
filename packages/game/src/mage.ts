@@ -1,7 +1,8 @@
 import * as T from "three"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
-import { mage, skills } from "./config"
-import type { Game } from "./game"
+import { launchPoint } from "./combat"
+import { mage, moves } from "./config"
+import type { Fighter } from "./fighter"
 
 function makeWand() {
   const wand = new T.Group()
@@ -89,7 +90,10 @@ export async function createMage(scene: T.Scene) {
   const lamp = new T.PointLight(0xff50cf, 0.15, 1.6)
   scene.add(body, wand, lamp)
   let facing = 1
-  return (game: Game, dt: number) => {
+  const up = new T.Vector3(0, 1, 0)
+  const tipRotation = new T.Quaternion()
+  body.rotation.order = "ZYX"
+  return (game: Fighter, dt: number) => {
     const { time, stride, position, action } = game
     const moving = Math.min(1, game.speed / mage.speed)
     const sprint = T.MathUtils.smoothstep(game.speed, mage.speed, mage.sprint)
@@ -99,7 +103,7 @@ export async function createMage(scene: T.Scene) {
     const breath = Math.sin(time * 2.6)
     let reach = 0
     if (action) {
-      const { release, recovery } = skills[action.skill]
+      const { release, recovery } = moves[action.skill]
       const t = action.elapsed / release
       reach =
         t < 1
@@ -111,7 +115,12 @@ export async function createMage(scene: T.Scene) {
     // Turn through the camera instead of mirroring the model or swapping sprites.
     facing = game.time <= dt || action ? game.facing : T.MathUtils.damp(facing, game.facing, 26, dt)
     body.position.copy(position)
-    body.rotation.y = facing * (1.08 + 0.3 * walking)
+    const fall = game.fallen
+    const recoil = Math.min(1, game.stun * 8) * (1 - fall)
+    body.rotation.y = facing * (1.08 + 0.3 * walking + 0.36 * cast)
+    body.rotation.z = game.facing * (fall * 1.51 + recoil * 0.19)
+    body.position.y += fall * 0.23
+    body.position.x += game.facing * fall * 0.77
     const crouch = 0.085 + 0.03 * reach + 0.037 * walking * Math.cos(2 * stride) + 0.028 * jump
     pelvis.position.y = base - crouch
     pelvis.rotation.y = 0.095 * wave * walking
@@ -155,9 +164,16 @@ export async function createMage(scene: T.Scene) {
     hand.localToWorld(wand.position)
     wand.rotation.z = -facing * (0.92 + 0.6 * cast + 0.065 * breath + 0.31 * swing * wave)
     wand.rotation.x = 0.09
+    const focus = T.MathUtils.smoothstep(cast, 0.38, 0.985)
+    wand.scale.y = 1
+    if (focus > 0) {
+      const offset = launchPoint(game).sub(wand.position)
+      wand.scale.y = T.MathUtils.lerp(1, offset.length() / 0.413, focus)
+      wand.quaternion.slerp(tipRotation.setFromUnitVectors(up, offset.normalize()), focus)
+    }
     wand.localToWorld(tip.set(0, 0.413, 0))
     lamp.position.copy(tip)
-    lamp.intensity = 0.12 + 0.38 * Math.max(0, cast)
+    lamp.intensity = game.protection > 0 ? 0.7 : 0.12 + 0.38 * Math.max(0, cast)
     return tip
   }
 }

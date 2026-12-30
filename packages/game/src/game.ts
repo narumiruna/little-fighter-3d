@@ -1,70 +1,84 @@
-import { MathUtils, Vector3 } from "three"
-import { court, mage, type Skill, skills } from "./config"
+import { Vector3 } from "three"
+import { Duelist } from "./ai"
+import { type BattleEvent, Combat } from "./combat"
+import { mage } from "./config"
+import { Fighter, type Intent, idle } from "./fighter"
 
-const { clamp, damp } = MathUtils
-export type Facing = 1 | -1
-export type Action = { skill: Skill; elapsed: number; facing: Facing; target?: Vector3 }
+export type Mode = "free" | "target" | "duel"
+export type Result = "win" | "loss" | "draw"
+export const tickRate = 60
+const dt = 1 / tickRate
 
 export class Game {
-  time = 0
-  position = new Vector3(-1.67, 0, 0.48)
-  facing: Facing = 1
+  tick = 0
   wide = false
-  speed = 0
-  stride = 0
-  vertical = 0
-  mp = mage.mp
-  cooldown = { strike: 0, bolt: 0, wall: 0 }
-  action: Action | null = null
-  private regenDelay = 0
-  private velocity = new Vector3()
-  private wish = new Vector3()
+  readonly player = new Fighter()
+  readonly opponent: Fighter | null
+  readonly combat = new Combat()
+  private readonly duelist = new Duelist()
+  result: Result | null = null
+  private endTick = 0
 
-  jump() {
-    if (this.position.y > 0 || this.vertical !== 0) return false
-    this.vertical = mage.jumpSpeed
-    return true
+  constructor(readonly mode: Mode = "free") {
+    this.opponent =
+      mode === "free"
+        ? null
+        : new Fighter(new Vector3(mode === "target" ? -0.35 : 1.67, 0, 0.48), -1)
   }
-  use(skill: Skill, target?: Vector3, facing = this.facing) {
-    if (this.action || this.cooldown[skill] > 0 || this.mp < skills[skill].cost) return false
-    const { cost, cooldown } = skills[skill]
-    this.mp -= cost
-    if (cost > 0) this.regenDelay = mage.regenDelay
-    this.cooldown[skill] = cooldown
-    this.facing = target ? (target.x < this.position.x ? -1 : 1) : facing
-    this.action = { skill, elapsed: 0, target, facing: this.facing }
-    return true
-  }
-  step(dt: number, right: number, forward: number, sprint: boolean) {
-    this.time += dt
-    this.mp = Math.min(mage.mp, this.mp + Math.max(0, dt - this.regenDelay) * mage.regen)
-    this.regenDelay = Math.max(0, this.regenDelay - dt)
-    for (const key of Object.keys(skills) as Skill[])
-      this.cooldown[key] = Math.max(0, this.cooldown[key] - dt)
-    if (!this.action && Math.abs(right) > 0.09) this.facing = right < 0 ? -1 : 1
-    const limit = (sprint ? mage.sprint : mage.speed) * (this.action?.skill === "wall" ? 0.53 : 1)
-    const wish = this.wish.set(right, 0, -forward).clampLength(0, 1).multiplyScalar(limit)
-    const p = this.position
-    const { x, z } = p
-    // Integrate the exponential change of velocity over this frame.
-    const response = 18
-    const blend = 1 - Math.exp(-dt * response)
-    p.addScaledVector(wish, dt - blend / response).addScaledVector(this.velocity, blend / response)
-    this.velocity.lerp(wish, blend)
-    p.x = clamp(p.x, -court.halfWidth, court.halfWidth)
-    p.z = clamp(p.z, -court.halfDepth, court.halfDepth)
-    const distance = Math.hypot(p.x - x, p.z - z)
-    this.speed = damp(this.speed, distance / Math.max(dt, 0.0001), 16, dt)
-    this.stride += distance * 3.45
-    p.y = Math.max(0, p.y + this.vertical * dt - mage.gravity * dt * dt * 0.5)
-    this.vertical = p.y === 0 ? 0 : this.vertical - mage.gravity * dt
 
-    const action = this.action
-    if (!action) return
-    const { release, recovery } = skills[action.skill]
-    const before = action.elapsed
-    action.elapsed += dt
-    if (action.elapsed >= release + recovery) this.action = null
-    if (before < release && action.elapsed >= release) return action
+  get time() {
+    return this.tick * dt
+  }
+  get finished() {
+    return !!this.result && this.tick - this.endTick >= 36
+  }
+
+  private advance(fighter: Fighter, input: Intent, events: BattleEvent[]) {
+    for (const { skill, target, facing } of input.commands) {
+      if (skill !== "jump") fighter.use(skill, target, facing)
+      else if (fighter.jump())
+        events.push({
+          kind: "jump",
+          point: fighter.position.clone(),
+          facing: fighter.facing,
+          time: this.time,
+        })
+    }
+    const release = fighter.step(dt, input.right, input.forward, input.sprint)
+    if (release) this.combat.release(fighter, release, this.time, events)
+  }
+
+  step(input = idle, opponentInput?: Intent) {
+    const events: BattleEvent[] = []
+    const { player, opponent } = this
+    if (this.finished) return events
+    if (this.result) {
+      // Finish the fall without allowing another attack to change the outcome.
+      this.tick++
+      player.step(dt, 0, 0, false)
+      opponent?.step(dt, 0, 0, false)
+      return events
+    }
+    const enemy =
+      opponentInput ??
+      (this.mode === "duel" && opponent
+        ? this.duelist.read(this.tick, opponent, player, this.combat)
+        : idle)
+    this.tick++
+    this.advance(player, input, events)
+    if (opponent) this.advance(opponent, enemy, events)
+    this.combat.resolve(player, opponent, this.time, events)
+    if (opponent && this.mode === "target" && !opponent.hp && !opponent.down) {
+      opponent.hp = mage.hp
+      opponent.position.set(-0.35, 0, 0.48)
+    }
+    if (opponent && this.mode === "duel" && (!opponent.hp || !player.hp)) {
+      this.result = player.hp ? "win" : opponent.hp ? "loss" : "draw"
+      this.endTick = this.tick
+      this.combat.bolts.length = 0
+      this.combat.wall = null
+      player.action = opponent.action = null
+    }
+    return events
   }
 }

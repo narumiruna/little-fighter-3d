@@ -1,5 +1,5 @@
 import type { Skill } from "./config"
-import type { Facing } from "./game"
+import type { Facing } from "./fighter"
 
 type Command = { action: Skill | "jump"; facing?: Facing }
 const attacks: Partial<Record<string, Skill>> = { KeyJ: "strike", KeyK: "wall", KeyL: "bolt" }
