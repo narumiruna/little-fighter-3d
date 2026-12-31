@@ -79,7 +79,7 @@ The workflow checks and tests the game, then runs `npm run build --workspace pac
 
 ### Pull request previews
 
-[CI](.github/workflows/ci.yml) builds the exact head commit of a non-draft pull request to `main` from this repository. Forks and runs started by Dependabot are excluded. After CI passes, the Pages workflow on `main` checks the PR and its latest run, then adds the static build without running PR code. The root URL always serves the game from `main`.
+[CI](.github/workflows/ci.yml) builds the exact head commit of a non-draft pull request to `main` from this repository. This includes Dependabot PRs but excludes forks. After CI passes, the Pages workflow on `main` checks the PR and its latest run, then adds the static build without running PR code. The root URL always serves the game from `main`.
 
 Open the **Deploy to GitHub Pages** run summary for the public preview link: `https://narumiruna.github.io/little-fighter-3d/dev-<first 12 characters of the PR head SHA>/`. The preview shares the production site's origin.
 
