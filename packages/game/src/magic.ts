@@ -1,5 +1,6 @@
 import * as T from "three"
-import { court as bounds, skills } from "./config"
+import type { BattleEvent } from "./combat"
+import { moves, skills } from "./config"
 import type { buildCourt } from "./court"
 import type { Game } from "./game"
 
@@ -88,28 +89,43 @@ export function createMagic(scene: T.Scene, camera: T.PerspectiveCamera, court: 
   }
   const wand = effect(orb, pink)
   const wall = effect(shield, blue)
-  const hit = effect(slash, amber)
-  let wallStart = -Infinity
-  let hitStart = -Infinity
-  function bolt() {
-    return {
-      start: new T.Vector3(),
-      target: new T.Vector3(),
-      born: 0,
-      flight: 0,
-      head: effect(orb, pink),
-      trail: Array.from({ length: 6 }, () => effect(orb, pink)),
+  const blade = new T.Vector3(0.97, 0.36, 0.09)
+  const silver = new T.Vector3(0.7, 0.94, 1)
+  const trails: ReturnType<typeof effect>[][] = []
+  const flashes: { mesh: ReturnType<typeof effect>; event: BattleEvent | null }[] = []
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)")
+  function flash(event: BattleEvent) {
+    const { kind, point } = event
+    if (kind === "bolt" || kind === "wall" || kind === "jump" || kind === "parry") return
+    let slot = flashes.find((item) => !item.event)
+    if (!slot) {
+      slot = { mesh: effect(orb, amber), event: null }
+      flashes.push(slot)
     }
+    slot.event = event
+    slot.mesh.position.copy(point)
+    slot.mesh.visible = true
+    slot.mesh.material.uniforms.hue.value =
+      kind === "block"
+        ? silver
+        : kind === "break"
+          ? blue
+          : kind === "burst"
+            ? pink
+            : kind === "fall" || kind === "slash" || kind === "rush"
+              ? blade
+              : amber
   }
-  const bolts: ReturnType<typeof bolt>[] = []
-  function update(game: Game, tip: T.Vector3, release: Game["action"] | undefined) {
-    const { time: now, action } = game
+  const slashes = [effect(slash, amber), effect(slash, blade)]
+  function update(game: Game, tip: T.Vector3, events: BattleEvent[]) {
+    const { time: now, combat } = game
+    const { action } = game.player
     const charging =
       action && action.skill !== "strike"
-        ? Math.max(0, 1 - Math.abs(action.elapsed - skills[action.skill].release) * 7)
+        ? Math.max(0, 1 - Math.abs(action.elapsed - moves[action.skill].release) * 7)
         : 0
     const hue = action?.skill === "wall" ? blue : pink
-    wand.visible = true
+    wand.visible = game.player.hp > 0
     wand.material.uniforms.hue.value = hue
     wand.position.copy(tip)
     wand.quaternion.copy(camera.quaternion)
@@ -117,81 +133,70 @@ export function createMagic(scene: T.Scene, camera: T.PerspectiveCamera, court: 
     light.value.copy(tip)
     glow.value.copy(hue).multiplyScalar(0.84 + charging)
     wave.value = 0
-    if (release?.skill === "wall") {
-      wallStart = now
-      wall.rotation.y = -release.facing * 0.85
-      wall.position.copy(game.position)
-      wall.position.x += release.facing * skills.wall.distance
-      wall.position.y = 1.19
-    } else if (release?.skill === "strike") {
-      hitStart = now
-      hit.quaternion.copy(camera.quaternion)
-      hit.scale.x = release.facing
-      hit.position.copy(game.position)
-      hit.position.x += release.facing * skills.strike.reach * 0.56
-      hit.position.y += 1.18
-    } else if (release) {
-      let b = bolts.find((b) => !b.head.visible)
-      if (!b) {
-        b = bolt()
-        bolts.push(b)
-      }
-      b.start.copy(tip)
-      if (release.target) b.target.copy(release.target)
-      else b.target.set(release.facing * (bounds.halfWidth + 2), tip.y, game.position.z)
-      b.born = now
-      b.flight = Math.max(0.01, b.start.distanceTo(b.target) / skills.bolt.speed)
-    }
-    const age = now - wallStart
-    wall.visible = age < skills.wall.duration
-    if (wall.visible) {
-      const strength = Math.min(1, (skills.wall.duration - age) * 3.8)
+    wall.visible = !!combat.wall
+    if (combat.wall) {
+      const age = now - combat.wall.born
+      wall.rotation.y = -combat.wall.facing * 0.85
+      wall.position.copy(combat.wall.position)
       wall.scale.setScalar(2.9 * Math.min(1, 0.15 + age * 7.6))
-      wall.material.uniforms.strength.value = strength
+      wall.material.uniforms.strength.value = Math.min(1, (skills.wall.duration - age) * 3.8)
       light.value.copy(wall.position)
-      glow.value.copy(blue).multiplyScalar(2 * strength)
+      glow.value.copy(blue).multiplyScalar(2 * wall.material.uniforms.strength.value)
     }
-    const progress = (now - hitStart) / skills.strike.recovery
-    hit.visible = progress < 1
-    if (hit.visible) {
-      const span = 1.53 + progress * 0.55
-      hit.scale.set(Math.sign(hit.scale.x) * span, span, 1)
-      hit.material.uniforms.phase.value = progress
-      hit.material.uniforms.strength.value = 1 - progress * progress
-    }
-    for (const b of bolts) {
-      const elapsed = now - b.born
-      const burst = Math.max(0, (elapsed - b.flight) / 0.32)
-      const { head } = b
-      head.visible = burst < 1
-      if (!head.visible) {
-        for (const t of b.trail) t.visible = false
+    for (const event of events) flash(event)
+    for (const mesh of slashes) mesh.visible = false
+    for (const slot of flashes) {
+      const { event, mesh } = slot
+      if (!event) continue
+      const { kind, facing, point } = event
+      const swing = kind === "strike" || kind === "slash" || kind === "rush"
+      const phase = (now - event.time) / (swing ? 0.19 : 0.26)
+      mesh.visible = phase < 1 && !swing
+      if (phase >= 1) {
+        slot.event = null
         continue
       }
-      head.position.lerpVectors(b.start, b.target, Math.min(elapsed / b.flight, 1))
-      head.quaternion.copy(camera.quaternion)
-      head.scale.setScalar(2.24 + burst * 2.7)
-      head.material.uniforms.phase.value = burst
-      head.material.uniforms.strength.value = 1 - burst
-      b.trail.forEach((t, i) => {
-        const s = elapsed - (i + 1) * 0.012
-        t.visible = s > 0 && s < b.flight
-        if (!t.visible) return
-        t.position.lerpVectors(b.start, b.target, s / b.flight)
-        t.quaternion.copy(camera.quaternion)
-        t.scale.setScalar(1.74 - i * 0.206)
-        t.material.uniforms.strength.value = 0.57 - i * 0.073
-      })
-      light.value.copy(head.position)
-      glow.value.copy(pink).multiplyScalar((1 - burst) * 2.8)
-      wave.value = burst > 0 ? 1 - burst : 0
+      const sprite = swing ? slashes[kind === "strike" ? 0 : 1] : mesh
+      sprite.visible = true
+      sprite.position.copy(point)
+      sprite.quaternion.copy(camera.quaternion)
+      const size = swing ? 1.5 + phase * 0.6 : kind === "break" || kind === "fall" ? 2.45 : 1.45
+      const span = reduced.matches ? size * 0.72 : size
+      sprite.scale.set(facing * span, span, 1)
+      sprite.material.uniforms.phase.value = phase
+      sprite.material.uniforms.strength.value = 1 - phase * phase
+      if (!swing) {
+        light.value.copy(point)
+        glow.value.copy(sprite.material.uniforms.hue.value).multiplyScalar(2 * (1 - phase))
+        wave.value = 1 - phase
+      }
     }
+    while (trails.length < combat.bolts.length)
+      trails.push(Array.from({ length: 7 }, () => effect(orb, pink)))
+    trails.forEach((trail, i) => {
+      const bolt = combat.bolts[i]
+      if (bolt) {
+        light.value.copy(bolt.position)
+        glow.value.copy(pink).multiplyScalar(2.8)
+      }
+      trail.forEach((mesh, j) => {
+        mesh.visible = !!bolt && (j === 0 || (!reduced.matches && now - bolt.born >= j * 0.012))
+        if (!mesh.visible) return
+        mesh.position.copy(bolt.position)
+        if (j) mesh.position.lerp(bolt.start, (j * 0.012) / (now - bolt.born))
+        mesh.quaternion.copy(camera.quaternion)
+        mesh.scale.setScalar(2.24 - j * 0.23)
+        mesh.material.uniforms.strength.value = 1 - j * 0.14
+      })
+    })
   }
   return {
     update,
     reset() {
-      wallStart = hitStart = -Infinity
-      for (const b of bolts) b.born = -Infinity
+      for (const slot of flashes) {
+        slot.mesh.visible = false
+        slot.event = null
+      }
     },
   }
 }

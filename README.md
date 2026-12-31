@@ -1,10 +1,20 @@
 # Little Fighter 3D
 
-A single-player Three.js practice court inspired by Little Fighter 2. Play as John, a short-wand mage, on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
+A single-player Three.js fighting game inspired by Little Fighter 2. Play as John, a short-wand mage, on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
 
 The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. On narrow screens, the camera looks ahead so you can see the barrier when you cast it. John is a 3D model with an 18-joint skeleton. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
 
-This is a practice scene. You can test movement, attacks and spell timing. There is no opponent, hit detection, damage or knockback yet.
+## Play a round
+
+Choose a mode on the opening screen:
+
+1. **決鬥 (Duel)** — Fight 岳衡, an AI swordsman. Both fighters start with 500 HP and 200 MP. Reduce the other fighter's HP to zero to win. A simultaneous knockout is a draw. Select **再戰** to fight again or **返回** to return to the menu.
+2. **練習靶 (Target)** — Practice against a striking post. Hit it, step out of its lane and try again. It recovers after a knockout.
+3. **自由練習 (Free practice)** — Explore the court and try spells without an opponent.
+
+The swordsman crouches before charging in a straight line. Step out of his lane with W or S, then return and strike during his recovery. Alternatively, cast a barrier before he reaches you. It appears 1.9 m ahead of you after 0.15 seconds and stops one charge or hostile projectile. It cannot stop a sword slash or a charge that has already passed the barrier's position.
+
+Your bolt travels from the wand to the selected point or straight ahead. The swordsman can parry one frontal bolt during a short guard window. Casting costs MP immediately, even if a hit interrupts the wind-up. Repeated hits can knock either fighter down. Fighters are protected while down and briefly after getting up.
 
 ## Run locally
 
@@ -21,22 +31,25 @@ Open the local URL that Vite prints (normally `http://127.0.0.1:5173/`). To prev
 
 The game uses one keyboard layout. The movement keys appear in an inverted T on the HUD.
 
-| Action                  | Control                             |
-| ----------------------- | ----------------------------------- |
-| Move left / right       | A / D                               |
-| Move away / toward you  | W / S                               |
-| Sprint                  | Hold Shift while moving             |
-| Jump                    | Space                               |
-| Close strike · 近身擊   | J                                   |
-| Cast a barrier · 氣功壁 | K or right-click                    |
-| Fire a bolt · 氣功波    | L to fire forward or click a target |
-| Zoom out / in           | V                                   |
-| Pause / resume          | F1 or Esc                           |
-| Reset                   | Pause and select **重新開始**       |
+| Action                   | Control                             |
+| ------------------------ | ----------------------------------- |
+| Move left / right        | A / D                               |
+| Move away / toward you   | W / S                               |
+| Sprint                   | Hold Shift while moving             |
+| Jump                     | Space                               |
+| Close strike · 近身擊    | J                                   |
+| Cast a barrier · 氣功壁  | K or right-click                    |
+| Fire a bolt · 氣功波     | L to fire forward or click a target |
+| Zoom out / in            | V                                   |
+| Pause / resume           | F1 or Esc                           |
+| Reset                    | Pause and select **重新開始**       |
+| Return to mode selection | Pause and select **返回**           |
 
-On touch screens, drag the stick to move, push it to the edge to sprint, and tap a target or an action button.
+On touch screens, drag the stick to move, push it to the edge to sprint, and tap a target or an action button. Losing focus pauses the game. Resume with **繼續**, F1 or Esc.
 
-Edit [`packages/game/src/config.ts`](packages/game/src/config.ts) to tune movement, MP costs, regeneration and skill timing. Distances are in metres and times are in seconds.
+Edit [`packages/game/src/config.ts`](packages/game/src/config.ts) to tune movement, damage, attack reach, reactions, MP costs, regeneration and timing. Distances are in metres and times are in seconds. The simulation runs at 60 steps per second. The AI decision interval counts simulation steps, not rendered frames.
+
+For a reproducible combat check, run `npm test --workspace packages/game`. [Combat scenarios](packages/game/tests/combat.test.ts) cover movement and spell timing across display rates, hit detection, counters, knockouts and AI input replay without WebGL.
 
 ## Original style previews
 

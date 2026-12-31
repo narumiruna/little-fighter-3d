@@ -1,5 +1,5 @@
 import type { Skill } from "./config"
-import type { Facing } from "./game"
+import type { Facing, Movement } from "./fighter"
 import { Keyboard } from "./keyboard"
 
 export function bindInput(
@@ -10,6 +10,7 @@ export function bindInput(
     view: () => void
     use: (skill: Skill, x?: number, y?: number, facing?: Facing) => void
     jump: () => void
+    move: (movement: Movement) => void
     unlockSound: () => void
   },
 ) {
@@ -31,9 +32,20 @@ export function bindInput(
     drag = undefined
     clearPad()
   }
-  window.addEventListener("blur", clear)
+  function move() {
+    if (actions.paused()) return
+    const keys = keyboard.read()
+    actions.move({
+      right: right + keys.right,
+      forward: forward + keys.forward,
+      sprint: keys.sprint || Math.hypot(right, forward) > 0.94,
+    })
+  }
   window.addEventListener("pointerdown", actions.unlockSound)
-  window.addEventListener("keyup", (event) => keyboard.release(event.code))
+  window.addEventListener("keyup", (event) => {
+    keyboard.release(event.code)
+    move()
+  })
   window.addEventListener("keydown", (event) => {
     const { code, ctrlKey } = event
     if (event.metaKey || event.altKey || ctrlKey) return
@@ -51,6 +63,7 @@ export function bindInput(
       return
     }
     const command = keyboard.press(code)
+    move()
     if (command?.action === "jump") actions.jump()
     else if (command) actions.use(command.action, undefined, undefined, command.facing)
   })
@@ -93,6 +106,7 @@ export function bindInput(
     const divisor = Math.max(36, Math.hypot(x, y))
     right = x / divisor
     forward = -y / divisor
+    move()
     thumb.style.transform = `translate(${right * 31}px,${-forward * 31}px)`
   }
   pad.onpointerdown = (e) => {
@@ -103,17 +117,10 @@ export function bindInput(
   }
   pad.onpointermove = moveThumb
   pad.onlostpointercapture = (e) => {
-    if (e.pointerId === stick) clearPad()
+    if (e.pointerId === stick) {
+      clearPad()
+      move()
+    }
   }
-  return {
-    clear,
-    read() {
-      const keys = keyboard.read()
-      return {
-        right: right + keys.right,
-        forward: forward + keys.forward,
-        sprint: keys.sprint || Math.hypot(right, forward) > 0.94,
-      }
-    },
-  }
+  return { clear }
 }

@@ -17,6 +17,7 @@ export async function buildCourt(scene: T.Scene) {
     noise: { value: noise },
     time: { value: 0 },
     feet: { value: new T.Vector3() },
+    other: { value: new T.Vector3() },
     light: { value: new T.Vector3() },
     glow: { value: new T.Vector3() },
     wave: { value: 0 },
@@ -31,10 +32,10 @@ export async function buildCourt(scene: T.Scene) {
   red.position.set(-6, 2, -5)
   key.castShadow = true
   Object.assign(key.shadow.camera, {
-    left: -2.9,
-    right: 2.9,
-    top: 2.9,
-    bottom: -2.9,
+    left: -5,
+    right: 5,
+    top: 5,
+    bottom: -5,
     near: 0.1,
     far: 22,
   })
@@ -78,7 +79,7 @@ export async function buildCourt(scene: T.Scene) {
   varying vec4 mirror;
   uniform sampler2D tDiffuse,noise;
   uniform float time,wave;
-  uniform vec3 feet,light,glow;
+  uniform vec3 feet,other,light,glow;
   vec3 reflection(vec2 uv){
    return pow(max(texture2D(tDiffuse,uv).rgb,vec3(0.)),vec3(.48));
   }
@@ -112,6 +113,8 @@ export async function buildCourt(scene: T.Scene) {
    col*=.62+.38*smoothstep(-5.16,-3.2,p.y);
    vec2 foot=(p-feet.xz)*vec2(1.42,2.74);
    col*=1.-.67*exp(-dot(foot,foot)-feet.y*1.9);
+   vec2 foot2=(p-other.xz)*vec2(1.42,2.74);
+   col*=1.-.67*exp(-dot(foot2,foot2)-other.y*1.9);
    float r=distance(p,light.xz);
    col+=glow*(.13/(.37+r*r+light.y)+wave*exp(-abs(r-(1.-wave)*1.6)*18.));
    col*=1.-.39*smoothstep(2.75,5.4,p.y);
@@ -124,8 +127,17 @@ export async function buildCourt(scene: T.Scene) {
     uniforms,
     update(game: Game) {
       uniforms.time.value = game.time
-      uniforms.feet.value.copy(game.position)
-      key.target.position.set(game.position.x, 1, game.position.z)
+      const { position } = game.player
+      uniforms.feet.value.copy(position)
+      if (game.opponent) uniforms.other.value.copy(game.opponent.position)
+      else uniforms.other.value.set(0, 100, 0)
+      key.target.position.set(position.x, 1, position.z)
+      if (game.opponent)
+        key.target.position.x += T.MathUtils.clamp(
+          (game.opponent.position.x - position.x) * 0.5,
+          -2,
+          2,
+        )
       key.position.copy(key.target.position).add(offset)
     },
   }
