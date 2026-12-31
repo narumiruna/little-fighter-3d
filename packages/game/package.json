@@ -2,7 +2,7 @@
   "name": "little-fighter-3d",
   "private": true,
   "type": "module",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/narumiruna/little-fighter-3d.git",
