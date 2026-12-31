@@ -77,6 +77,14 @@ Set **Settings → Pages → Build and deployment → Source** to **GitHub Actio
 
 The workflow checks and tests the game, then runs `npm run build --workspace packages/game -- --base ./`. Relative URLs keep the models and textures under `/little-fighter-3d/`. Only `packages/game/dist/` is published.
 
+### Pull request previews
+
+[CI](.github/workflows/ci.yml) builds the exact head commit of a non-draft pull request to `main` from this repository. Forks and runs started by Dependabot are excluded. After CI passes, the Pages workflow on `main` checks the PR and its latest run, then adds the static build without running PR code. The root URL always serves the game from `main`.
+
+Open the **Deploy to GitHub Pages** run summary for the public preview link: `https://narumiruna.github.io/little-fighter-3d/dev-<first 12 characters of the PR head SHA>/`. The preview shares the production site's origin.
+
+Each deployment replaces the previous site and keeps at most one preview. Pushes to `main` and manual runs with `preview_run` left blank select the most recently opened eligible PR with a passing CI run and an unexpired artifact. A PR that closes or becomes a draft is removed on the next deployment.
+
 ## Automation
 
 ```sh

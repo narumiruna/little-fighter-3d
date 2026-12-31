@@ -5,24 +5,35 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      preview_run:
+        description: PR CI run ID (leave blank to select the newest eligible PR)
+        type: string
+        required: false
 
 permissions: {}
 
 concurrency:
   group: github-pages-${{ github.ref }}
-  cancel-in-progress: false
+  queue: max # A preview must not cancel a pending production deployment.
 
 jobs:
   build:
     name: Check and build the game
+    outputs:
+      directory: ${{ steps.attach.outputs.directory }}
+      number: ${{ steps.preview.outputs.number }}
     permissions:
       contents: read # Check out the game source.
+      actions: read # Verify CI and download its preview artifact.
+      pull-requests: read # Check the current PR head and eligibility.
     runs-on: ubuntu-latest
     steps:
       - name: Require the main branch
         run: test "$GITHUB_REF" = refs/heads/main
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: refs/heads/main
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
@@ -32,6 +43,36 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build --workspace packages/game -- --base ./
+      - name: Select a passing pull request
+        id: preview
+        timeout-minutes: 2
+        continue-on-error: ${{ github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN: ${{ inputs.preview_run }}
+        run: bash .github/scripts/select-pages-preview.sh
+      - name: Download the preview
+        id: download
+        if: steps.preview.outputs.run_id != ''
+        continue-on-error: ${{ github.event_name == 'push' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: pages-preview
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.preview.outputs.run_id }}
+          path: ${{ runner.temp }}/pages-preview
+      - name: Add the preview to the Pages artifact
+        id: attach
+        if: steps.download.outcome == 'success'
+        continue-on-error: ${{ github.event_name == 'push' }}
+        env:
+          PREVIEW_DIR: ${{ steps.preview.outputs.directory }}
+        run: |
+          preview="$RUNNER_TEMP/pages-preview"
+          test -s "$preview/index.html"
+          test -z "$(find "$preview" -type l -print -quit)"
+          mv -T "$preview" "packages/game/dist/$PREVIEW_DIR"
+          echo "directory=$PREVIEW_DIR" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: packages/game/dist
@@ -39,6 +80,7 @@ jobs:
   deploy:
     name: Publish to Pages
     needs: build
+    if: ${{ !inputs.preview_run || needs.build.outputs.directory != '' }}
     permissions:
       pages: write # Publish the Pages artifact.
       id-token: write # Verify the deployment source with OIDC.
@@ -49,3 +91,11 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+      - name: Show the preview URL
+        if: needs.build.outputs.directory != ''
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          PREVIEW_DIR: ${{ needs.build.outputs.directory }}
+          PR_NUMBER: ${{ needs.build.outputs.number }}
+        run: |
+          printf 'PR #%s preview: [%s](%s/%s/)\n' "$PR_NUMBER" "$PREVIEW_DIR" "${PAGE_URL%/}" "$PREVIEW_DIR" >> "$GITHUB_STEP_SUMMARY"
