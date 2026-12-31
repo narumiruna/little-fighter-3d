@@ -101,6 +101,16 @@ test("Deep launches a close opponent but his sword wave expires short of distant
   expect(far.target.hp).toBe(mage.hp)
 })
 
+test("Rudolf cannot be targeted on the tick he vanishes", () => {
+  const game = new Game("duel", "woody", "rudolf")
+  const start = game.player.position.x
+  advance(game, 2, tap("wall"))
+  const events = advance(game, 6, idle, tap("wall"))
+  expect(events.map((event) => event.kind)).toEqual(["shift", "veil"])
+  expect(game.opponent?.concealed).toBe(true)
+  expect(game.player.position.x).toBeCloseTo(start + moves.shift.distance)
+})
+
 test("a concealed Rudolf can cross lanes and evade a sword swing until his veil ends", () => {
   const { game, target } = practice("rudolf")
   target.use("slash")
@@ -152,6 +162,22 @@ test.each(["louis", "woody"] as const)(
   },
 )
 
+test.each([
+  ["at departure before the shift", 4.8, true],
+  ["between endpoints", 7.5, false],
+  ["past the destination before arrival", 9.6, false],
+  ["at the destination on arrival", 10, true],
+] as const)("Woody's teleport checks an arrow %s", (_, distance, hit) => {
+  const game = new Game("duel", "woody", "henry")
+  game.player.position.x = 0
+  if (!game.opponent) throw new Error("Missing Henry")
+  game.opponent.position.x = distance
+  advance(game, 8, idle, tap("bolt"))
+  const events = advance(game, 8, tap("wall"))
+  expect(events.some((event) => event.kind === "shift")).toBe(true)
+  expect(game.player.hp).toBe(hit ? mage.hp - moves.arrow.damage : mage.hp)
+})
+
 test("Woody changes lanes and faces the target after a shift; the court edge leaves room for a follow-up", () => {
   for (const x of [2, court.halfWidth]) {
     const { game, target } = practice("woody", x, -1.7)
@@ -180,6 +206,21 @@ test("portrait practice shows Woody on the first frame after a teleport in eithe
     view.camera.updateMatrixWorld()
     expect(Math.abs(game.player.position.clone().project(view.camera).x)).toBeLessThan(0.5)
   }
+})
+
+test.each([
+  [5.6, true],
+  [4, false],
+] as const)("CPU John only casts a barrier in time against Dennis at %s m", (gap, canBlock) => {
+  const game = new Game("duel", "dennis", "john")
+  const john = game.opponent
+  if (!john) throw new Error("Missing John")
+  john.position.x = game.player.position.x + gap
+  advance(game, 18, tap("bolt"))
+  const events = Array.from({ length: 24 }, () => game.step()).flat()
+  expect(events.some((event) => event.kind === "wall")).toBe(canBlock)
+  expect(events.some((event) => event.kind === "break")).toBe(canBlock)
+  expect(john.hp).toBe(canBlock ? mage.hp : mage.hp - moves.chase.damage)
 })
 
 test("Dennis tracks lateral movement, while a normal fireball stays in its lane", () => {

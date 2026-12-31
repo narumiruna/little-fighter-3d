@@ -313,10 +313,6 @@ h1 svg {
   direction: rtl;
   text-align: right;
 }
-#pick-opponent small,
-#fighters button[data-side="CPU"]::after {
-  background: #c4e6ff;
-}
 @media (min-width: 920px) {
   h1 {
     max-width: calc(100vw - 590px);
@@ -809,6 +805,10 @@ dialog::backdrop {
   font:
     bold italic 13px Arial,
     sans-serif;
+}
+#pick-opponent small,
+#fighters button[data-side="CPU"]::after {
+  background: #c4e6ff;
 }
 #fighters button:where(:hover) {
   border-color: var(--gold);

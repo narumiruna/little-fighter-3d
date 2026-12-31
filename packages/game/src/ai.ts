@@ -22,14 +22,25 @@ export class Duelist {
     const close = moves[strike]
     const support = moves[special]
     const ranged = moves[finisher]
-    const incoming = combat.bolts.some(
-      (b) =>
-        b.owner !== self &&
-        b.facing === -facing &&
-        Math.abs(b.position.z - self.position.z) < 0.48 &&
-        (b.position.x - self.position.x) * facing > 0 &&
-        Math.abs(b.position.x - self.position.x) < moves[b.skill].speed * ai.threatWindow,
-    )
+    const incoming = combat.bolts.some((b) => {
+      if (
+        b.owner === self ||
+        b.facing !== -facing ||
+        Math.abs(b.position.z - self.position.z) >= 0.48
+      )
+        return false
+      const distance = (b.position.x - self.position.x) * facing
+      const { speed } = moves[b.skill]
+      if (support.kind === "wall") {
+        const arrival = (distance - support.distance) / speed
+        return (
+          (b.end.x - self.position.x) * facing <= support.distance &&
+          arrival >= support.release &&
+          arrival <= support.release + ai.threatWindow
+        )
+      }
+      return distance > 0 && distance < speed * ai.threatWindow
+    })
     const windup = enemy.action && moves[enemy.action.skill]
     const charging = windup?.kind === "dash" && aligned && gap < windup.distance + windup.reach
     if (self.ready(special)) {

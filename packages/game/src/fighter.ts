@@ -19,6 +19,7 @@ export type Action = {
 export class Fighter {
   time = 0
   readonly previous: Vector3
+  beforeShift: Vector3 | null = null
   speed = 0
   stride = 0
   vertical = 0
@@ -53,8 +54,8 @@ export class Fighter {
     const a = this.action
     return (
       a?.skill === "veil" &&
-      a.elapsed >= moves.veil.release &&
-      a.elapsed < moves.veil.release + moves.veil.active
+      a.elapsed + 1e-10 >= moves.veil.release &&
+      a.elapsed + 1e-10 < moves.veil.release + moves.veil.active
     )
   }
 
@@ -115,6 +116,7 @@ export class Fighter {
 
   step(dt: number, right: number, forward: number, sprint: boolean) {
     this.previous.copy(this.position)
+    this.beforeShift = null
     this.protectedFraction = this.protection > 0 ? Math.min(1, this.protection / dt) : 0
     if (this.freeze > 0) {
       this.freeze = Math.max(0, this.freeze - dt - 1e-12)

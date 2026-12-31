@@ -125,6 +125,7 @@ function blocks(target: Fighter, facing: Facing, sinceContact: number) {
 function shift(owner: Fighter, target: Fighter | null, action: Action) {
   const { distance, spacing } = moves.shift
   const p = owner.position
+  owner.beforeShift = p.clone()
   const dx = target ? target.position.x - p.x : Infinity
   if (target && !target.concealed && Math.abs(dx) + spacing <= distance) {
     const side = dx < 0 ? -1 : 1
@@ -135,8 +136,6 @@ function shift(owner: Fighter, target: Fighter | null, action: Action) {
   } else {
     p.x = MathUtils.clamp(p.x + action.facing * distance, -court.halfWidth, court.halfWidth)
   }
-  // Teleportation has no swept path between the two positions.
-  owner.previous.copy(p)
 }
 
 export class Combat {
@@ -215,7 +214,14 @@ export class Combat {
       const from = start.clone().sub(target.previous).sub(center)
       const to = end.clone().sub(target.position).sub(center)
       const activeFrom = released ? 1 : target.protectedFraction
-      if (stoppedAt === 1) fraction = sweep(from, to, bounds, activeFrom)
+      if (target.beforeShift) {
+        // The destination exists only at the tick boundary, not along the path to it.
+        if (activeFrom < 1) {
+          const departure = end.clone().sub(target.beforeShift).sub(center)
+          fraction = sweep(from, departure, bounds, activeFrom)
+        }
+        if (fraction === Infinity) fraction = sweep(to, to, bounds, 1)
+      } else if (stoppedAt === 1) fraction = sweep(from, to, bounds, activeFrom)
       else {
         // The target moved at full dash speed until contact, then stayed at its stop.
         const stop = start.clone().lerp(end, stoppedAt).sub(target.position).sub(center)
@@ -301,7 +307,8 @@ export class Combat {
       const flight = Math.max(0, time - Math.max(born, this.previousTime))
       if ("tracking" in move) {
         const step = flight * move.tracking
-        const lane = target && !target.concealed ? target.position.z : position.z
+        const lane =
+          target && !target.concealed ? (target.beforeShift ?? target.position).z : position.z
         next.z = MathUtils.clamp(lane, position.z - step, position.z + step)
       }
       const stop = hits.find((hit) => hit.owner === target && isKind(hit.skill, "dash"))
