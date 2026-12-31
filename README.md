@@ -2,21 +2,35 @@
 
 [Play on GitHub Pages](https://narumiruna.github.io/little-fighter-3d/)
 
-A single-player Three.js fighting game inspired by Little Fighter 2. Play as John, a short-wand mage, on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
+A single-player Three.js fighting game inspired by Little Fighter 2. Choose from nine fighters on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
 
-The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. On narrow screens, the camera looks ahead so you can see the barrier when you cast it. John is a 3D model with an 18-joint skeleton. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
+The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. On narrow screens, the camera looks ahead so you can see the barrier when you cast it. All fighters use animated 3D models. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
 
 ## Play a round
 
-Choose a mode on the opening screen:
+The default matchup is John versus Deep. Select the **P1** or **CPU** portrait to choose a fighter. Pick the other side's fighter to swap sides. With a keyboard, use Tab to focus a portrait, Enter to open the roster, the arrow keys to browse and Enter to select. Models load on selection. Rematches and the home screen keep your choices until you reload the page.
 
-1. **決鬥 (Duel)** — Fight 岳衡, an AI swordsman. Both fighters start with 500 HP and 200 MP. Reduce the other fighter's HP to zero to win. A simultaneous knockout is a draw. Select **再戰** to fight again or **返回** to return to the menu.
+1. **決鬥 (Duel)** — Fight the selected AI opponent. Both fighters start with 500 HP and 200 MP. Reduce the other fighter's HP to zero to win. A simultaneous knockout is a draw. Select **再戰** to fight again or **返回** to return to the menu.
 2. **練習靶 (Target)** — Practice against a striking post. Hit it, step out of its lane and try again. It recovers after a knockout.
-3. **自由練習 (Free practice)** — Explore the court and try spells without an opponent.
+3. **自由練習 (Free practice)** — Explore the court and try moves without an opponent.
 
-The swordsman crouches before charging in a straight line. Step out of his lane with W or S, then return and strike during his recovery. Alternatively, cast a barrier before he reaches you. It appears 1.9 m ahead of you after 0.15 seconds and stops one charge or hostile projectile. It cannot stop a sword slash or a charge that has already passed the barrier's position.
+## Fighters
 
-Your bolt travels from the wand to the selected point or straight ahead. The swordsman can parry one frontal bolt during a short guard window. Casting costs MP immediately, even if a hit interrupts the wind-up. Repeated hits can knock either fighter down. Fighters are protected while down and briefly after getting up.
+Each fighter has three moves in this version. The table uses their in-game names.
+
+| Fighter | J      | K      | L      | Tactics                                                                                          |
+| ------- | ------ | ------ | ------ | ------------------------------------------------------------------------------------------------ |
+| John    | 近身擊 | 氣功壁 | 氣功波 | Block one projectile or charge with a barrier 1.9 m ahead of you. It cannot stop a close strike. |
+| Deep    | 劍斬   | 昇龍斬 | 劍氣斬 | Launch a nearby opponent or use a short-range sword wave.                                        |
+| Rudolf  | 雙刀斬 | 隱身術 | 手裏劍 | Move while concealed to evade attacks. Throw three stars across lanes.                           |
+| Henry   | 弓擊   | 五連矢 | 穿風箭 | Fire a quick arrow or cover several lanes with a five-arrow fan.                                 |
+| Louis   | 重拳   | 鐵壁   | 雷霆撞 | Block frontal hits, then charge to knock the opponent down.                                      |
+| Woody   | 直拳   | 瞬移   | 虎翔霸 | Teleport to the far side of a nearby opponent or move forward if no one is in reach.             |
+| Dennis  | 踢擊   | 旋風腿 | 追蹤波 | Kick on both sides or launch a shot that follows lane changes.                                   |
+| Firen   | 直拳   | 大爆炸 | 火炎彈 | Knock down nearby opponents on either side or throw a fireball.                                  |
+| Freeze  | 冰劍斬 | 冰柱   | 冷凍波 | Send spikes along the ground or stun the opponent with a freezing shot.                          |
+
+A fan of projectiles can damage its target only once per cast. Against a charge, step out of the lane with W or S, then return and strike during recovery. Moves consume MP immediately, even if a hit interrupts the wind-up. Repeated hits can knock either fighter down. Fighters are protected while down and briefly after getting up.
 
 ## Run locally
 
@@ -33,25 +47,25 @@ Open the local URL that Vite prints (normally `http://127.0.0.1:5173/`). To prev
 
 The game uses one keyboard layout. The movement keys appear in an inverted T on the HUD.
 
-| Action                   | Control                             |
-| ------------------------ | ----------------------------------- |
-| Move left / right        | A / D                               |
-| Move away / toward you   | W / S                               |
-| Sprint                   | Hold Shift while moving             |
-| Jump                     | Space                               |
-| Close strike · 近身擊    | J                                   |
-| Cast a barrier · 氣功壁  | K or right-click                    |
-| Fire a bolt · 氣功波     | L to fire forward or click a target |
-| Zoom out / in            | V                                   |
-| Pause / resume           | F1 or Esc                           |
-| Reset                    | Pause and select **重新開始**       |
-| Return to mode selection | Pause and select **返回**           |
+| Action                   | Control                       |
+| ------------------------ | ----------------------------- |
+| Move left / right        | A / D                         |
+| Move away / toward you   | W / S                         |
+| Sprint                   | Hold Shift while moving       |
+| Jump                     | Space                         |
+| Close attack             | J                             |
+| Special move             | K or right-click              |
+| Projectile or charge     | L or click the court          |
+| Zoom out / in            | V                             |
+| Pause / resume           | F1 or Esc                     |
+| Reset                    | Pause and select **重新開始** |
+| Return to mode selection | Pause and select **返回**     |
 
-On touch screens, drag the stick to move, push it to the edge to sprint, and tap a target or an action button. Losing focus pauses the game. Resume with **繼續**, F1 or Esc.
+L fires or charges straight ahead. Click or tap the court to aim a shot in your lane or choose a charge direction. On touch screens, drag the stick to move, push it to the edge to sprint, and tap an action button to use a move. Losing focus pauses the game. Resume with **繼續**, F1 or Esc.
 
 Edit [`packages/game/src/config.ts`](packages/game/src/config.ts) to tune movement, damage, attack reach, reactions, MP costs, regeneration and timing. Distances are in metres and times are in seconds. The simulation runs at 60 steps per second. The AI decision interval counts simulation steps, not rendered frames.
 
-For a reproducible combat check, run `npm test --workspace packages/game`. [Combat scenarios](packages/game/tests/combat.test.ts) cover movement and spell timing across display rates, hit detection, counters, knockouts and AI input replay without WebGL.
+For a reproducible combat check, run `npm test --workspace packages/game`. [Roster tests](packages/game/tests/roster.test.ts) check every fighter's moves and AI. [Combat scenarios](packages/game/tests/combat.test.ts) cover movement and spell timing across display rates, hit detection, counters, knockouts and AI input replay without WebGL.
 
 ## Original style previews
 

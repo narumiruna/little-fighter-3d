@@ -93,7 +93,9 @@ export async function createMage(scene: T.Scene) {
   const up = new T.Vector3(0, 1, 0)
   const tipRotation = new T.Quaternion()
   body.rotation.order = "ZYX"
-  return (game: Fighter, dt: number) => {
+  return (game: Fighter | null, dt: number) => {
+    body.visible = wand.visible = lamp.visible = game !== null
+    if (!game) return null
     const { time, stride, position, action } = game
     const moving = Math.min(1, game.speed / mage.speed)
     const sprint = T.MathUtils.smoothstep(game.speed, mage.speed, mage.sprint)

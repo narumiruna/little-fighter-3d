@@ -1,7 +1,8 @@
 import { MathUtils, Vector3 } from "three"
-import { court, type Move, mage, moves, reaction } from "./config"
+import { court, type Hero, type Move, type MoveOf, mage, moves, reaction, roster } from "./config"
 
 const { clamp, damp } = MathUtils
+const moveKeys = Object.keys(moves) as Move[]
 export type Facing = 1 | -1
 export type Command = { skill: Move | "jump"; facing?: Facing; target?: Vector3 }
 export type Movement = { right: number; forward: number; sprint: boolean }
@@ -23,7 +24,7 @@ export class Fighter {
   vertical = 0
   hp = mage.hp
   mp = mage.mp
-  cooldown = { strike: 0, bolt: 0, wall: 0, slash: 0, parry: 0, rush: 0 }
+  readonly cooldown = Object.fromEntries(moveKeys.map((key) => [key, 0])) as Record<Move, number>
   action: Action | null = null
   freeze = 0
   stun = 0
@@ -39,8 +40,28 @@ export class Fighter {
   constructor(
     public position = new Vector3(-1.67, 0, 0.48),
     public facing: Facing = 1,
+    readonly hero: Hero = "john",
   ) {
     this.previous = position.clone()
+  }
+
+  get kit() {
+    return roster[this.hero].kit
+  }
+
+  get concealed() {
+    const a = this.action
+    return (
+      a?.skill === "veil" &&
+      a.elapsed >= moves.veil.release &&
+      a.elapsed < moves.veil.release + moves.veil.active
+    )
+  }
+
+  ready(skill: Move) {
+    return (
+      !this.disabled && !this.action && this.cooldown[skill] === 0 && this.mp >= moves[skill].cost
+    )
   }
 
   get fallen() {
@@ -61,7 +82,7 @@ export class Fighter {
 
   use(skill: Move, target?: Vector3, facing = this.facing) {
     const { cost, cooldown } = moves[skill]
-    if (this.disabled || this.action || this.cooldown[skill] > 0 || this.mp < cost) return false
+    if (!this.ready(skill)) return false
     this.mp -= cost
     if (cost > 0) this.regenDelay = mage.regenDelay
     this.cooldown[skill] = cooldown
@@ -76,7 +97,7 @@ export class Fighter {
     return true
   }
 
-  hit(skill: "strike" | "bolt" | "slash" | "rush", facing: Facing) {
+  hit(skill: MoveOf<"melee" | "shot" | "dash">, facing: Facing) {
     const move = moves[skill]
     this.hp = Math.max(0, this.hp - move.damage)
     this.action = null
@@ -84,6 +105,7 @@ export class Fighter {
     this.stun = move.stun
     this.freeze = reaction.freeze
     this.impulse = facing * move.push
+    if ("launch" in move) this.vertical = move.launch
     this.imbalance += move.imbalance
     if (!this.hp || this.imbalance >= reaction.threshold) {
       this.down = reaction.down
@@ -108,19 +130,25 @@ export class Fighter {
     this.imbalance = Math.max(0, this.imbalance - dt * reaction.decay)
     this.mp = Math.min(mage.mp, this.mp + Math.max(0, dt - this.regenDelay) * mage.regen)
     this.regenDelay = Math.max(0, this.regenDelay - dt)
-    for (const key of Object.keys(moves) as Move[])
-      this.cooldown[key] = Math.max(0, this.cooldown[key] - dt - 1e-12)
+    for (const key of moveKeys)
+      if (this.cooldown[key]) this.cooldown[key] = Math.max(0, this.cooldown[key] - dt - 1e-12)
     const action = this.action
-    if (!action && !this.disabled && Math.abs(right) > 0.09) this.facing = right < 0 ? -1 : 1
-    const limit = (sprint ? mage.sprint : mage.speed) * (action?.skill === "wall" ? 0.53 : 1)
+    const move = action && moves[action.skill]
+    if ((!action || this.concealed) && !this.disabled && Math.abs(right) > 0.09) {
+      this.facing = right < 0 ? -1 : 1
+      if (action) action.facing = this.facing
+    }
+    const pace = roster[this.hero].pace * (move?.kind === "wall" ? 0.53 : 1)
+    const limit = (sprint ? mage.sprint : mage.speed) * pace
     const wish = this.wish.set(right, 0, -forward).clampLength(0, 1).multiplyScalar(limit)
     const p = this.position
     const { x, z } = p
     if (
       this.disabled ||
-      action?.skill === "rush" ||
-      action?.skill === "parry" ||
-      action?.skill === "slash"
+      move?.kind === "dash" ||
+      move?.kind === "shift" ||
+      (move?.kind === "defense" && action?.skill !== "veil") ||
+      (move?.kind === "melee" && action?.skill !== "strike")
     ) {
       this.velocity.set(0, 0, 0)
       wish.set(0, 0, 0)
@@ -132,8 +160,8 @@ export class Fighter {
     this.velocity.lerp(wish, blend)
     p.x += this.impulse * blend
     this.impulse *= 1 - blend
-    if (action?.skill === "rush" && !action.connected) {
-      const { release, active, distance } = moves.rush
+    if (action && move?.kind === "dash" && !action.connected) {
+      const { release, active, distance } = move
       const progress = (t: number) => clamp((t - release) / active, 0, 1)
       p.x += action.facing * distance * (progress(action.elapsed + dt) - progress(action.elapsed))
     }
@@ -145,8 +173,8 @@ export class Fighter {
     p.y = Math.max(0, p.y + this.vertical * dt - mage.gravity * dt * dt * 0.5)
     this.vertical = p.y === 0 ? 0 : this.vertical - mage.gravity * dt
 
-    if (!action) return
-    const { release, recovery } = moves[action.skill]
+    if (!action || !move) return
+    const { release, recovery } = move
     const before = action.elapsed
     action.elapsed += dt
     if (action.elapsed + 1e-10 >= release + recovery) this.action = null

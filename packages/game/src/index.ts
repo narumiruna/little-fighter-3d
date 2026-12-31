@@ -1,8 +1,9 @@
 import { PCFShadowMap, Scene, WebGLRenderer } from "three"
+import { createBiped } from "./biped"
 import { createView } from "./camera"
 import { Clock } from "./clock"
 import type { BattleEvent } from "./combat"
-import type { Skill } from "./config"
+import { defaultPair, type Hero, type Skill } from "./config"
 import { buildCourt } from "./court"
 import { createDummy } from "./dummy"
 import type { Facing } from "./fighter"
@@ -11,14 +12,30 @@ import { createHud } from "./hud"
 import { bindInput } from "./input"
 import { createMage } from "./mage"
 import { createMagic } from "./magic"
+import { element } from "./selection"
 import { createSound } from "./sound"
-import { createSwordsman } from "./swordsman"
 import "./style.css"
 
-function element<T extends HTMLElement = HTMLElement>(id: string) {
-  const el = document.getElementById(id)
-  if (!el) throw new Error(`Missing #${id}`)
-  return el as T
+type Pose = Awaited<ReturnType<typeof createMage | typeof createBiped>>
+
+function modelLoader(scene: Scene) {
+  const models = new Map<Hero, Promise<Pose>>()
+  return (hero: Hero) => {
+    const cached = models.get(hero)
+    if (cached) return cached
+    const request = hero === "john" ? createMage(scene) : createBiped(scene, hero)
+    const pending = request
+      .then((pose) => {
+        pose(null, 0)
+        return pose
+      })
+      .catch((error) => {
+        models.delete(hero)
+        throw error
+      })
+    models.set(hero, pending)
+    return pending
+  }
 }
 
 const loading = element("loading")
@@ -33,11 +50,16 @@ async function start() {
   renderer.shadowMap.type = PCFShadowMap
   const scene = new Scene()
   const view = createView()
-  const [court, mage, sword] = await Promise.all([
+  const load = modelLoader(scene)
+  let { player, opponent } = defaultPair
+  let selection = 0
+  const [court, initialPlayer, initialOpponent] = await Promise.all([
     buildCourt(scene),
-    createMage(scene),
-    createSwordsman(scene),
+    load(player),
+    load(opponent),
   ])
+  let playerPose = initialPlayer
+  let enemyPose = initialOpponent
   const dummy = createDummy(scene)
   const magic = createMagic(scene, view.camera, court)
   const sound = createSound()
@@ -49,10 +71,10 @@ async function start() {
   function render(dt: number, events: BattleEvent[] = []) {
     view.follow(game, canvas.clientWidth / canvas.clientHeight, dt)
     court.update(game)
-    const tip = mage(game.player, dt)
-    sword(game.mode === "duel" ? game.opponent : null, dt)
+    const playerTip = playerPose(game.player, dt)
+    const enemyTip = enemyPose(game.mode === "duel" ? game.opponent : null, dt)
     dummy(game.mode === "target" ? game.opponent : null)
-    magic.update(game, tip, events)
+    magic.update(game, playerTip ?? enemyTip ?? null, events)
     for (const event of events) sound.play(event.kind)
     if (screen !== "home") hud.update(game, view.enemyDirection(game))
     renderer.render(scene, view.camera)
@@ -67,8 +89,29 @@ async function start() {
     last = performance.now()
     clock = new Clock(last)
   }
+  async function select(hero: Hero, rival: Hero) {
+    const revision = ++selection
+    hud.loading(true)
+    try {
+      const pair = await Promise.all([load(hero), load(rival)])
+      // Older downloads may finish after a second pick. Keep them cached but hidden.
+      if (revision !== selection) return
+      playerPose(null, 0)
+      enemyPose(null, 0)
+      playerPose = pair[0]
+      enemyPose = pair[1]
+      player = hero
+      opponent = rival
+      enter()
+      hud.loading(false)
+    } catch (error) {
+      if (revision !== selection) return
+      console.error(error)
+      hud.loading(true, true)
+    }
+  }
   function enter(mode?: Mode) {
-    game = new Game(mode ?? "duel")
+    game = new Game(mode ?? "duel", player, opponent)
     view.reset()
     magic.reset()
     sound.stop()
@@ -115,6 +158,7 @@ async function start() {
     move: (movement) => clock.queue(performance.now(), movement),
   })
   const hud = createHud({
+    select,
     start: enter,
     home: () => enter(),
     pause,

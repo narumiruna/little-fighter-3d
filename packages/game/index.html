@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#07121b" />
   <link rel="icon" href="data:," />
   <link rel="preload" as="image" href="/art/skills.webp" />
-  <link rel="preload" as="image" href="/art/warrior-portrait.webp" />
+  <link rel="preload" as="image" href="/art/deep-portrait.webp" />
   <title>Little Fighter 3D · 大磡村</title>
  </head>
  <body>
@@ -33,7 +33,10 @@
      </svg>
     </h1>
     <div class="chooser">
-     <div class="stage"><b>A5</b>大磡村</div>
+     <div class="stage">
+      <b>A5</b><span>大磡村</span>
+      <span id="model-loading" role="status" hidden></span>
+     </div>
      <nav aria-label="選擇模式">
       <button type="button" id="duel">
        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 18.5 3 6V3h3l12.5 12.5M14 20l6-6m-3 3 4 4M9 14.5 6 17m-2-3 6 6m-3-3-4 4m12-15 3-3h3v3l-5.5 5.5"/></svg>
@@ -49,12 +52,24 @@
       </button>
      </nav>
     </div>
+    <section class="matchup" aria-label="選擇角色">
+     <button type="button" id="pick-player" aria-haspopup="dialog" aria-controls="roster">
+      <span class="portrait"></span>
+      <span class="identity"><small>P1</small><strong class="name"></strong><span class="role"></span></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+     </button>
+     <button type="button" id="pick-opponent" aria-haspopup="dialog" aria-controls="roster">
+      <span class="portrait"></span>
+      <span class="identity"><small>CPU</small><strong class="name"></strong><span class="role"></span></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+     </button>
+    </section>
    </section>
    <div id="battle" hidden>
     <section id="player" class="status" aria-label="玩家狀態">
      <div class="portrait"></div>
      <div class="info">
-      <h2><small>P1</small>John<span class="role">魔法師</span></h2>
+      <h2><small>P1</small><strong class="name"></strong><span class="role"></span></h2>
       <div class="meter health"><i id="health"></i><b>HP</b><span id="hp"></span></div>
       <div class="meter mana"><i id="mana"></i><b>MP</b><span id="mp"></span></div>
      </div>
@@ -62,14 +77,14 @@
     <section id="opponent" class="status" aria-label="對手狀態">
      <div class="portrait"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#bullseye"/></svg></div>
      <div class="info">
-      <h2><small>CPU</small><strong>岳衡<span class="role"> · 劍士</span></strong><span class="dummy">練習靶</span></h2>
+      <h2><small>CPU</small><strong class="name"></strong><span class="role"></span><span class="dummy">練習靶</span></h2>
       <div class="meter health"><i id="enemy-health"></i><b>HP</b><span id="enemy-hp"></span></div>
       <div class="meter mana"><i id="enemy-mana"></i><b>MP</b><span id="enemy-mp"></span></div>
      </div>
     </section>
     <div id="enemy-direction" hidden>
      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 8 8-8 8m8-16 8 8-8 8"/></svg>
-     <span>岳衡</span><span class="dummy">練習靶</span>
+     <span id="enemy-name"></span>
     </div>
     <div class="toolbar">
      <div class="controls">
@@ -107,28 +122,44 @@
      <button type="button" id="jump" aria-label="跳躍">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-8 7 8m-7-8v13M5 21h14"/></svg>
      </button>
-     <button type="button" class="ability" id="strike" title="近身攻擊"><i><b></b></i><kbd>J</kbd>近身擊</button>
-     <button type="button" class="ability" id="wall" title="氣功壁（右鍵）"><i><b></b></i><kbd>K</kbd>氣功壁</button>
-     <button type="button" class="ability" id="bolt" title="氣功波（左鍵）"><i><b></b></i><kbd>L</kbd>氣功波</button>
+     <button type="button" class="ability" id="strike"><i><b></b></i><kbd>J</kbd><span></span></button>
+     <button type="button" class="ability" id="wall"><i><b></b></i><kbd>K</kbd><span></span></button>
+     <button type="button" class="ability" id="bolt"><i><b></b></i><kbd>L</kbd><span></span></button>
     </section>
    </div>
   </main>
+  <dialog id="roster" aria-labelledby="pick-title" closedby="any">
+   <header>
+    <h2 id="pick-title">選擇角色</h2>
+    <span>選取對方即可交換</span>
+    <button type="button" id="close-roster" aria-label="關閉選角">
+     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>
+    </button>
+   </header>
+   <div id="fighters"></div>
+   <div id="kit" aria-live="polite">
+    <strong></strong>
+    <span><kbd>J</kbd><span></span></span>
+    <span><kbd>K</kbd><span></span></span>
+    <span><kbd>L</kbd><span></span></span>
+   </div>
+  </dialog>
   <dialog id="menu" aria-labelledby="paused">
    <small>大磡村　/　<span id="menu-mode"></span></small>
    <h2 id="paused">暫停</h2>
    <div id="help">
     <dl>
      <dt>左右移動</dt><dd>A / D</dd>
-     <dt>近身擊</dt><dd>J</dd>
+     <dt id="help-strike"></dt><dd>J</dd>
      <dt>前後走位</dt><dd>W / S</dd>
-     <dt>氣功壁</dt><dd>K</dd>
+     <dt id="help-wall"></dt><dd>K</dd>
      <dt>跑步</dt><dd>按住 Shift</dd>
-     <dt>氣功波</dt><dd>L</dd>
+     <dt id="help-bolt"></dt><dd>L</dd>
      <dt>跳躍</dt><dd>Space</dd>
      <dt>鏡頭遠近</dt><dd>V</dd>
     </dl>
-    <p class="keyboard-help">左鍵瞄準發射，右鍵施放氣功壁。按 F1 或 Esc 繼續。</p>
-    <p class="touch-help">拖曳搖桿走位，推到底跑步。點按場地發射氣功波。</p>
+    <p id="keyboard-help"></p>
+    <p id="touch-help"></p>
    </div>
    <footer>
     <button type="button" id="resume">繼續</button>

@@ -1,8 +1,8 @@
 import type { Combat } from "./combat"
-import { ai, moves } from "./config"
+import { ai, type Move, moves } from "./config"
 import { type Facing, type Fighter, type Intent, idle } from "./fighter"
 
-// Decisions use only visible positions, active projectiles and the swordsman's own state.
+// Make decisions from visible movement and the same three moves available to a player.
 export class Duelist {
   private movement = idle
   private seed = ai.seed
@@ -10,39 +10,81 @@ export class Duelist {
   read(tick: number, self: Fighter, enemy: Fighter, combat: Combat): Intent {
     if (tick % ai.interval) return this.movement
     this.movement = idle
-    if (self.disabled || self.action || enemy.down) return idle
+    if (self.disabled || self.action || enemy.down || enemy.concealed) return idle
 
     const dx = enemy.position.x - self.position.x
     const dz = enemy.position.z - self.position.z
     const facing: Facing = dx < 0 ? -1 : 1
     const gap = Math.abs(dx)
+    const aligned = Math.abs(dz) <= ai.alignment
+    const attack = (skill: Move): Intent => ({ ...idle, commands: [{ skill, facing }] })
+    const { strike, wall: special, bolt: finisher } = self.kit
+    const close = moves[strike]
+    const support = moves[special]
+    const ranged = moves[finisher]
     const incoming = combat.bolts.some(
       (b) =>
         b.owner !== self &&
         b.facing === -facing &&
         Math.abs(b.position.z - self.position.z) < 0.48 &&
         (b.position.x - self.position.x) * facing > 0 &&
-        Math.abs(b.position.x - self.position.x) < moves.bolt.speed * moves.parry.active,
+        Math.abs(b.position.x - self.position.x) < moves[b.skill].speed * ai.threatWindow,
     )
-    if (incoming && self.cooldown.parry === 0 && self.mp >= moves.parry.cost)
-      return { ...idle, commands: [{ skill: "parry", facing }] }
+    const windup = enemy.action && moves[enemy.action.skill]
+    const charging = windup?.kind === "dash" && aligned && gap < windup.distance + windup.reach
+    if (self.ready(special)) {
+      if (
+        support.kind === "defense" &&
+        (incoming || charging || (gap < 1.8 && windup?.kind === "melee"))
+      )
+        return attack(special)
+      if (support.kind === "wall" && (incoming || charging) && gap > support.distance)
+        return attack(special)
+      if (support.kind === "shift" && (incoming || charging)) return attack(special)
+    }
 
     this.seed = (this.seed * 16807) % 2147483647
     const choice = this.seed / 2147483647
-    const aligned = Math.abs(dz) <= ai.alignment
-    if (aligned && gap <= ai.range && self.cooldown.slash === 0)
-      return { ...idle, commands: [{ skill: "slash", facing }] }
-    if (
-      aligned &&
-      gap > 2 &&
-      gap <= ai.lungeRange &&
-      self.cooldown.rush === 0 &&
-      self.mp >= moves.rush.cost &&
-      choice < 0.7
-    )
-      return { ...idle, commands: [{ skill: "rush", facing }] }
-
-    const retreat = gap < 0.85 || (gap < 1.7 && choice < 0.23)
+    if (self.ready(special)) {
+      if (
+        support.kind === "melee" &&
+        choice < 0.7 &&
+        ("radial" in support
+          ? Math.hypot(dx, dz) <= support.reach
+          : gap <= support.reach && aligned)
+      )
+        return attack(special)
+      if (
+        support.kind === "shot" &&
+        gap > 2 &&
+        gap < 8 &&
+        Math.abs(dz) < gap * 0.3 &&
+        choice < 0.36
+      )
+        return attack(special)
+      if (
+        support.kind === "shift" &&
+        gap > 2.1 &&
+        gap + support.spacing < support.distance &&
+        choice > 0.58
+      )
+        return attack(special)
+    }
+    if (aligned && gap <= Math.min(ai.range, close.reach) && self.ready(strike))
+      return attack(strike)
+    if (self.ready(finisher) && gap > 2) {
+      if (ranged.kind === "dash") {
+        const reach = ranged.distance + ranged.reach - ai.lungeMargin
+        if (aligned && gap <= reach && choice < 0.7) return attack(finisher)
+      } else {
+        const reach = "range" in ranged ? ranged.range : 9
+        const lanes =
+          "tracking" in ranged ? 1.25 : "fan" in ranged ? gap * ranged.spread : ai.alignment
+        if (gap < reach && Math.abs(dz) <= lanes && choice < 0.6) return attack(finisher)
+      }
+    }
+    const kite = ranged.kind === "shot" && self.mp >= ranged.cost && gap < 2.5 && choice < 0.42
+    const retreat = kite || gap < 0.85 || (gap < 1.7 && choice < 0.23)
     this.movement = {
       right: retreat ? -facing : gap > 1.1 ? facing : 0,
       forward: aligned ? 0 : -Math.sign(dz),

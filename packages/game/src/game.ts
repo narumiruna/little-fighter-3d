@@ -1,7 +1,7 @@
 import { Vector3 } from "three"
 import { Duelist } from "./ai"
 import { type BattleEvent, Combat } from "./combat"
-import { mage } from "./config"
+import { defaultPair, type Hero, mage } from "./config"
 import { Fighter, type Intent, idle } from "./fighter"
 
 export type Mode = "free" | "target" | "duel"
@@ -12,18 +12,23 @@ const dt = 1 / tickRate
 export class Game {
   tick = 0
   wide = false
-  readonly player = new Fighter()
+  readonly player: Fighter
   readonly opponent: Fighter | null
   readonly combat = new Combat()
   private readonly duelist = new Duelist()
   result: Result | null = null
   private endTick = 0
 
-  constructor(readonly mode: Mode = "free") {
+  constructor(
+    readonly mode: Mode = "free",
+    player: Hero = defaultPair.player,
+    rival: Hero = player === defaultPair.opponent ? defaultPair.player : defaultPair.opponent,
+  ) {
+    this.player = new Fighter(undefined, 1, player)
     this.opponent =
       mode === "free"
         ? null
-        : new Fighter(new Vector3(mode === "target" ? -0.35 : 1.67, 0, 0.48), -1)
+        : new Fighter(new Vector3(mode === "target" ? -0.35 : 1.67, 0, 0.48), -1, rival)
   }
 
   get time() {
@@ -40,8 +45,12 @@ export class Game {
 
   private advance(fighter: Fighter, input: Intent, events: BattleEvent[]) {
     for (const { skill, target, facing } of input.commands) {
-      if (skill !== "jump") fighter.use(skill, target, facing)
-      else if (fighter.jump())
+      if (skill !== "jump") {
+        const kit = fighter.kit
+        const move = skill === "strike" || skill === "wall" || skill === "bolt" ? kit[skill] : skill
+        if (move === kit.strike || move === kit.wall || move === kit.bolt)
+          fighter.use(move, target, facing)
+      } else if (fighter.jump())
         events.push({
           kind: "jump",
           point: fighter.position.clone(),
@@ -49,8 +58,7 @@ export class Game {
           time: this.time,
         })
     }
-    const release = fighter.step(dt, input.right, input.forward, input.sprint)
-    if (release) this.combat.release(fighter, release, this.time, events)
+    return fighter.step(dt, input.right, input.forward, input.sprint)
   }
 
   step(input = idle, opponentInput?: Intent) {
@@ -70,8 +78,10 @@ export class Game {
         ? this.duelist.read(this.tick, opponent, player, this.combat)
         : idle)
     this.tick++
-    this.advance(player, input, events)
-    if (opponent) this.advance(opponent, enemy, events)
+    const cast = this.advance(player, input, events)
+    const reply = opponent && this.advance(opponent, enemy, events)
+    if (cast) this.combat.release(player, cast, this.time, events, opponent)
+    if (opponent && reply) this.combat.release(opponent, reply, this.time, events, player)
     this.combat.resolve(player, opponent, this.time, events)
     if (opponent && this.mode === "target" && !opponent.hp && !opponent.down) {
       opponent.hp = mage.hp

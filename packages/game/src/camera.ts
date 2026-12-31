@@ -23,7 +23,10 @@ export function createView() {
     const width = height * aspect
     // Reserve space for the barrier and its tilted rim in the nearest lane.
     // On narrow screens track a point ahead of John instead of cropping the spell.
-    const room = Math.min(width * 0.18, width * 0.42 - skills.wall.distance - 0.9)
+    const room =
+      player.hero === "john"
+        ? Math.min(width * 0.18, width * 0.42 - skills.wall.distance - 0.9)
+        : width * 0.14
     const center = player.position.x + player.facing * Math.max(0, -room)
     const band = MathUtils.clamp(room, 0, width * 0.14)
     const limit = court.halfWidth - Math.min(width * 0.14, room)
@@ -34,7 +37,7 @@ export function createView() {
       const gap = opponent.position.x - player.position.x
       target = player.position.x + MathUtils.clamp(gap / 2, -lead, lead)
       // A nearby opponent behind the player must not push a new wall out of frame.
-      if (player.action?.skill === "wall" || game.combat.wall) {
+      if (player.action?.skill === "wall" || game.combat.wall?.owner === player) {
         const wallX =
           game.combat.wall?.position.x ?? player.position.x + player.facing * skills.wall.distance
         const span = width * 0.42
@@ -48,7 +51,9 @@ export function createView() {
           target = ahead
       }
     }
-    const next = dt > 0 ? MathUtils.damp(x, target, 14, dt) : target
+    // A teleport can cross the entire viewport between two frames.
+    const inFrame = Math.abs(player.position.x - x) < width * 0.4
+    const next = dt > 0 && inFrame ? MathUtils.damp(x, target, 14, dt) : target
     camera.position.x = MathUtils.clamp(next, -limit, limit)
   }
   function enemyDirection(game: Game) {

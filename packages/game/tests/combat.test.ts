@@ -3,7 +3,7 @@ import { expect, test } from "vitest"
 import { Duelist } from "../src/ai"
 import { Clock } from "../src/clock"
 import { type BattleEvent, Combat } from "../src/combat"
-import { body, court, type Move, mage, moves, reaction } from "../src/config"
+import { body, court, type Hero, type Move, mage, moves, reaction } from "../src/config"
 import { Fighter, type Intent, idle } from "../src/fighter"
 import { Game } from "../src/game"
 
@@ -13,8 +13,8 @@ function press(skill: Move | "jump"): Intent {
 function advance(game: Game, ticks: number, p = idle, q = idle) {
   return Array.from({ length: ticks }, () => game.step(p, q)).flat()
 }
-function setup(mode: "duel" | "target" = "target") {
-  const game = new Game(mode)
+function setup(mode: "duel" | "target" = "target", rival?: Hero) {
+  const game = new Game(mode, "john", rival)
   const enemy = game.opponent
   if (!enemy) throw new Error("missing opponent")
   return { game, player: game.player, enemy }
@@ -150,14 +150,14 @@ test("clicking just short of the enemy stops at the requested endpoint; free sho
 })
 
 test("a charging target must reach the bolt before its selected endpoint expires", () => {
-  for (const x of [1.06, 1.1]) {
-    const { game, player, enemy } = setup("duel")
-    for (let i = 0; i < 10; i++) game.step()
+  for (const x of [1.11, 1.13]) {
+    const { game, player, enemy } = setup("duel", "louis")
+    for (let i = 0; i < 4; i++) game.step()
     player.use("bolt", new Vector3(x, 1.24, 0.48))
     for (let i = 0; i < 14; i++) game.step()
     const events = game.step()
-    expect(events.map((event) => event.kind)).toEqual([x === 1.06 ? "burst" : "impact"])
-    expect(enemy.hp).toBe(x === 1.06 ? 500 : 460)
+    expect(events.map((event) => event.kind)).toEqual([x === 1.11 ? "burst" : "impact"])
+    expect(enemy.hp).toBe(x === 1.11 ? 500 : 460)
     expect(game.combat.bolts).toHaveLength(0)
   }
 })
@@ -193,17 +193,17 @@ test("swept bolts hit the first opposing barrier, not the fighter behind it or t
   }
 })
 
-test("parry only covers a short frontal window and consumes a single shot", () => {
+test("Louis blocks frontal bolts only during the guard window", () => {
   for (const [facing, delay, blocked] of [
-    [-1, 10, true],
-    [1, 10, false],
-    [-1, 0, false],
+    [-1, 0, true],
+    [1, 0, false],
+    [-1, 22, false],
   ] as const) {
-    const { game, enemy, player } = setup("duel")
+    const { game, enemy, player } = setup("duel", "louis")
     enemy.position.x += 1.2
-    player.use("bolt")
+    enemy.use("guard", undefined, facing)
     advance(game, delay)
-    enemy.use("parry", undefined, facing)
+    player.use("bolt")
     const events = advance(game, 32)
     expect(events.some((e) => e.kind === "block")).toBe(blocked)
     expect(enemy.hp).toBe(blocked ? 500 : 460)
@@ -211,67 +211,68 @@ test("parry only covers a short frontal window and consumes a single shot", () =
   }
 })
 
-test("a rush cannot hit a player who cleared the blade before its release", () => {
-  for (const jump of [12, 13]) {
-    const { game, player } = setup("duel")
-    for (let tick = 1; tick <= 24; tick++) {
+test("a tackle cannot hit a player who jumped clear before its release", () => {
+  for (const jump of [6, 7]) {
+    const { game, player, enemy } = setup("duel", "louis")
+    enemy.position.x = 0.67
+    for (let tick = 1; tick <= 18; tick++) {
       game.step({ ...(tick === jump ? press("jump") : idle), right: 1, sprint: true })
     }
-    expect(player.hp).toBe(jump === 12 ? 500 : 445)
+    expect(player.hp).toBe(jump === 6 ? 500 : 500 - moves.tackle.damage)
   }
 })
 
-test("a barrier only intercepts a rush if the blade hasn't passed at activation", () => {
-  for (const cast of [21, 22]) {
-    const { game, player } = setup("duel")
+test("a barrier only intercepts a tackle if Louis hasn't passed it at activation", () => {
+  for (const cast of [17, 18]) {
+    const { game, player } = setup("duel", "louis")
     const events: BattleEvent[] = []
     for (let tick = 1; tick <= 36; tick++)
       events.push(...game.step(tick === cast ? press("wall") : idle))
-    expect(events.some((e) => e.kind === "break")).toBe(cast === 21)
-    expect(player.hp).toBe(cast === 21 ? 500 : 445)
+    expect(events.some((e) => e.kind === "break")).toBe(cast === 17)
+    expect(player.hp).toBe(cast === 17 ? 500 : 500 - moves.tackle.damage)
   }
 })
 
-test("a bolt meets a rush at its original speed before the swordsman stops", () => {
-  for (const x of [-0.75, -0.74]) {
-    const { game, player, enemy } = setup("duel")
-    game.step({ ...idle, right: -1, sprint: true })
-    while (game.tick < 22) game.step()
-    game.step({ ...idle, commands: [{ skill: "bolt", target: new Vector3(x, 1.24, 0.48) }] })
-    while (game.tick < 33) game.step()
-    expect(player.hp).toBe(445)
-    expect(enemy.hp).toBe(x === -0.75 ? 500 : 460)
+test("a bolt meets a charge at its original speed before Woody stops", () => {
+  for (const x of [-0.57, -0.55]) {
+    const { game, player, enemy } = setup("duel", "woody")
+    enemy.use("tiger")
+    advance(game, 12)
+    player.use("bolt", new Vector3(x, 1.24, 0.48))
+    advance(game, 11)
+    expect(player.hp).toBe(500 - moves.tiger.damage)
+    expect(enemy.hp).toBe(x === -0.57 ? 500 : 460)
   }
 })
 
-test("a bolt can reach the stationary swordsman after a wall stops him mid-step", () => {
-  for (const x of [2.56, 2.59]) {
-    const { game, player, enemy } = setup("duel")
+test("a bolt can reach a stationary Louis after a wall stops him mid-step", () => {
+  for (const x of [2.24, 2.26]) {
+    const { game, player, enemy } = setup("duel", "louis")
     player.position.x = 0
-    enemy.position.x = 2.995
+    enemy.position.x = 2.675
     player.use("wall")
     advance(game, 30)
-    enemy.use("rush")
-    advance(game, 10)
+    enemy.use("tackle")
+    advance(game, 5)
     player.use("bolt", new Vector3(x, 1.24, 0.48))
     const events = advance(game, 15)
     expect(events.some((e) => e.kind === "break")).toBe(true)
-    expect(enemy.position.x).toBeCloseTo(2.945)
-    expect(enemy.hp).toBe(x === 2.56 ? 500 : 460)
+    expect(enemy.position.x).toBeCloseTo(2.625)
+    expect(enemy.hp).toBe(x === 2.24 ? 500 : 460)
   }
 })
 
-test("a parry must be active at the instant a bolt reaches it", () => {
+test("a guard must be active at the instant a bolt reaches it", () => {
   for (const [gap, delay, expectedHp] of [
     [3.34, 13, 460],
-    [7.75, 10, 500],
+    [11.9, 0, 500],
   ]) {
-    const { game, player, enemy } = setup("duel")
+    const { game, player, enemy } = setup("duel", "louis")
     enemy.position.x = player.position.x + gap
     player.use("bolt")
     advance(game, delay)
-    enemy.use("parry")
-    advance(game, 22)
+    enemy.use("guard")
+    advance(game, 40)
     expect(enemy.hp).toBe(expectedHp)
   }
 })
@@ -300,11 +301,12 @@ test("an expiring barrier still blocks an earlier contact during its final step"
 })
 
 test("sidestep a locked charge, then punish the recovery with J", () => {
-  const { game, player, enemy } = setup("duel")
-  enemy.use("rush")
+  const { game, player, enemy } = setup("duel", "louis")
+  enemy.position.x = 1.97
+  enemy.use("tackle")
   advance(game, 14, { ...idle, forward: 1 })
   advance(game, 22)
-  expect(enemy.position.x).toBeCloseTo(-1.33)
+  expect(enemy.position.x).toBeCloseTo(1.97 - moves.tackle.distance)
   expect(player.hp).toBe(500)
   advance(game, 14, { ...idle, forward: -1 })
   player.use("strike")
@@ -313,38 +315,38 @@ test("sidestep a locked charge, then punish the recovery with J", () => {
   expect(enemy.stun).toBeGreaterThan(0)
 })
 
-test("K intercepts a frontal rush, but not one inside the barrier or in another lane", () => {
+test("K intercepts a frontal tackle, but not one inside the barrier or in another lane", () => {
   for (const [gap, dz] of [
     [3.34, 0],
     [1, 0],
     [3.34, 1.2],
   ]) {
-    const { game, player, enemy } = setup("duel")
+    const { game, player, enemy } = setup("duel", "louis")
     enemy.position.x = player.position.x + gap
     player.use("wall")
     advance(game, 15)
     player.position.z += dz
     enemy.position.z += dz
-    enemy.use("rush")
+    enemy.use("tackle")
     const events = advance(game, 42)
     const blocked = gap > 1 && dz === 0
     expect(events.some((e) => e.kind === "break")).toBe(blocked)
-    expect(player.hp).toBe(blocked ? 500 : 445)
+    expect(player.hp).toBe(blocked ? 500 : 500 - moves.tackle.damage)
     expect(enemy.hp).toBe(500)
   }
 })
 
-test("a barrier stops a rush just outside strike range regardless of iteration order", () => {
+test("a barrier stops a tackle just outside strike range regardless of iteration order", () => {
   for (const swap of [true, false]) {
-    const { game, player, enemy } = setup("duel")
+    const { game, player, enemy } = setup("duel", "louis")
     player.use("wall")
     advance(game, 30)
-    player.position.x += 1.1
+    player.position.x += 0.8
     player.use("strike")
     player.step(0.1, 0, 0, false)
     enemy.position.x = player.position.x + 1.9
-    enemy.use("rush")
-    enemy.step(moves.rush.release, 0, 0, false)
+    enemy.use("tackle")
+    enemy.step(moves.tackle.release, 0, 0, false)
     enemy.step(1 / 60, 0, 0, false)
     game.combat.resolve(swap ? enemy : player, swap ? player : enemy, game.time + 0.5, [])
     expect(game.combat.wall).toBeNull()
@@ -383,7 +385,7 @@ test.each(["win", "loss", "draw"])("the first KO settles %s exactly once", (resu
   expect(game.finished).toBe(false)
   const hp = [player.hp, enemy.hp]
   expect(Math.min(...hp)).toBe(0)
-  expect(advance(game, 150, press("bolt"), press("rush"))).toEqual([])
+  expect(advance(game, 150, press("bolt"), press("wave"))).toEqual([])
   expect(game.finished).toBe(true)
   expect([player.hp, enemy.hp]).toEqual(hp)
   expect(game.result).toBe(result)
@@ -403,7 +405,7 @@ test("a lethal slash on takeoff settles only after the fighter lands", () => {
   expect(player.position.y).toBe(0)
 })
 
-test("swordsman closes from a different lane, defeats an idle player and can be replayed", () => {
+test("Deep closes from a different lane, defeats an idle player and can be replayed", () => {
   const { game, enemy, player } = setup("duel")
   const brain = new Duelist()
   enemy.position.z = -2
@@ -422,9 +424,10 @@ test("swordsman closes from a different lane, defeats an idle player and can be 
   expect(replay.player).toEqual(player)
 })
 
-test("the same AI opening rewards a sidestep or early K but punishes a late wall", () => {
+test("Louis's opening tackle rewards a sidestep or early K but punishes a late wall", () => {
   for (const response of ["counter", "intercept", "late"]) {
-    const { game, player, enemy } = setup("duel")
+    const { game, player, enemy } = setup("duel", "louis")
+    enemy.position.x = 1.97
     const events: BattleEvent[] = []
     for (let t = 0; t < 56; t++) {
       const input = { ...idle }
@@ -437,39 +440,39 @@ test("the same AI opening rewards a sidestep or early K but punishes a late wall
       }
       events.push(...game.step(input))
     }
-    expect(events.some((e) => e.kind === "rush")).toBe(true)
+    expect(events.some((e) => e.kind === "tackle")).toBe(true)
     expect(events.some((e) => e.kind === "break")).toBe(response === "intercept")
-    expect(player.hp).toBe(response === "late" ? 445 : 500)
+    expect(player.hp).toBe(response === "late" ? 500 - moves.tackle.damage : 500)
     expect(enemy.hp).toBe(response === "counter" ? 475 : 500)
   }
 })
 
-test("a swordsman cannot spend unavailable MP or bypass the same action locks", () => {
-  const f = new Fighter()
-  f.mp = moves.rush.cost - 1
-  expect(f.use("rush")).toBe(false)
-  expect(f.cooldown.rush).toBe(0)
-  expect(f.use("parry")).toBe(true)
-  expect(f.use("slash")).toBe(false)
-  f.step(0.55, 0, 0, false)
+test("Louis cannot spend unavailable MP or bypass the same action locks", () => {
+  const f = new Fighter(undefined, 1, "louis")
+  f.mp = moves.tackle.cost - 1
+  expect(f.use("tackle")).toBe(false)
+  expect(f.cooldown.tackle).toBe(0)
+  expect(f.use("guard")).toBe(true)
+  expect(f.use("smash")).toBe(false)
+  f.step(0.8, 0, 0, false)
   f.mp = mage.mp
-  expect(f.use("parry")).toBe(false)
+  expect(f.use("guard")).toBe(false)
   f.hit("bolt", 1)
-  expect(f.use("slash")).toBe(false)
+  expect(f.use("smash")).toBe(false)
   f.step(reaction.freeze, 0, 0, false)
-  expect(f.use("slash")).toBe(false)
+  expect(f.use("smash")).toBe(false)
   f.step(moves.bolt.stun, 0, 0, false)
-  expect(f.use("slash")).toBe(true)
+  expect(f.use("smash")).toBe(true)
 })
 
-test("against repeated L the AI avoids a bolt and reaches melee range", () => {
-  const { game, player, enemy } = setup("duel")
+test("against repeated L Louis avoids a bolt and reaches melee range", () => {
+  const { game, player, enemy } = setup("duel", "louis")
   let defended = false
   let closed = false
   while (!game.finished && game.tick < 1200) {
     const events = game.step(press("bolt"))
     defended ||= events.some((e) => e.kind === "block" || e.kind === "burst")
-    closed ||= enemy.position.distanceTo(player.position) < moves.slash.reach
+    closed ||= enemy.position.distanceTo(player.position) < moves.smash.reach
     expect(enemy.mp).toBeGreaterThanOrEqual(0)
   }
   expect({ defended, closed }).toEqual({ defended: true, closed: true })
