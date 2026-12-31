@@ -1,5 +1,7 @@
 # Little Fighter 3D
 
+[Play on GitHub Pages](https://narumiruna.github.io/little-fighter-3d/)
+
 A single-player Three.js fighting game inspired by Little Fighter 2. Play as John, a short-wand mage, on A5 大磡村. The spell wind-up and pink projectile take cues from [John's move animations](https://lf2-nostalgia.info/analysis/characters/john/). The game does not load the reference sprites.
 
 The game uses a side view. Move left or right to scroll, move along the court's depth to change lanes, and jump independently. On narrow screens, the camera looks ahead so you can see the barrier when you cast it. John is a 3D model with an 18-joint skeleton. The court has 3D hoops, fences and benches, with real-time puddle reflections and a layered skyline.
@@ -68,6 +70,12 @@ To compare the five previews, run this command and open `http://127.0.0.1:4318/`
 ```sh
 uv run --no-project python -m http.server 4318 --bind 127.0.0.1 --directory docs/previews/v1
 ```
+
+## GitHub Pages
+
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**. Each push to `main` runs [Deploy to GitHub Pages](.github/workflows/deploy.yml). To redeploy, run the workflow manually on `main`.
+
+The workflow checks and tests the game, then runs `npm run build --workspace packages/game -- --base ./`. Relative URLs keep the models and textures under `/little-fighter-3d/`. Only `packages/game/dist/` is published.
 
 ## Automation
 
